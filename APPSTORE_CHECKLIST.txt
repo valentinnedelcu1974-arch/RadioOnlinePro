@@ -1,0 +1,12 @@
+Glow43 replacement checklist
+[verified] Radio 43 is Rejected; no active review submission to withdraw (29 Nov 2026).
+[pending] Compile and test new iOS app; existing Apple app and bundle IDs retained.
+[pending] TestFlight preview of free local photo editor.
+[pending] Owner's AI/backend/RevenueCat configuration and cost allowance.
+[pending] Production sandbox purchase/restore/AI tests.
+[pending] Publish final privacy page, accurate privacy disclosures and age rating.
+[pending] Rename App Store record to available Glow43 name, Photo & Video category.
+[pending] Replace every radio screenshot, description, keyword and review note.
+[pending] Explain complete product replacement and difference from Mercury AI Viral Studio.
+[pending] Select eligible territories after provider/legal availability checks.
+[pending] App Review submission only when the complete app and services are functional.

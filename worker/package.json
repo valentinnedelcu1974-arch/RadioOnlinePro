@@ -1,0 +1,1 @@
+{"name":"glow43-worker","private":true,"type":"module","scripts":{"test":"node --test test.js"}}

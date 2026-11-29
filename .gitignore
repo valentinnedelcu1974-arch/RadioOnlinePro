@@ -1,0 +1,16 @@
+.dart_tool/
+.flutter-plugins*
+.packages
+build/
+ios/
+android/
+macos/
+linux/
+windows/
+web/
+.env*
+*.p8
+*.p12
+*.mobileprovision
+worker/.wrangler/
+worker/node_modules/

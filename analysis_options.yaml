@@ -1,0 +1,7 @@
+# Analysis must not depend on the generated project's optional flutter_lints package.
+analyzer:
+  errors:
+    deprecated_member_use: info
+linter:
+  rules:
+    - avoid_print
