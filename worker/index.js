@@ -6,6 +6,9 @@ export const STYLES = {
   cartoon: 'Restyle this photo as an original 3D cartoon illustration. Preserve the subject and pose.',
   cyberpunk: 'Restyle this photo as a neon cyberpunk illustration. Preserve the subject and pose.',
   comic: 'Restyle this photo as a comic illustration with ink outlines. Preserve the subject and pose.',
+  young_adult: 'For an adult subject, create a natural-looking younger adult portrait, never younger than 21. Preserve identity, pose and skin tone. Do not modify children or teenagers. This is a fictional cosmetic visualization, not an age assessment.',
+  space_hero: 'Reimagine this subject as an original animated space-adventure hero. Preserve identity and pose. Use an original costume and no existing franchise logos or characters.',
+  fairytale: 'Reimagine this subject as an original hand-drawn fairytale hero in a magical storybook setting. Preserve identity and pose; no existing franchise characters or logos.',
   oil: 'Restyle this photo as an oil painting. Preserve the subject and pose.'
 };
 const reply = (body, status=200) => new Response(body,{status,headers:{'Cache-Control':'no-store'}});

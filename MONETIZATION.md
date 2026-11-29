@@ -2,8 +2,7 @@
 
 Free: all local filters, three format presets, recipe saving, before/after export and sharing.
 Pro: 20 successful AI transformations each subscription month, no rollover.
-Proposed starting price: EUR 3.99/month, localized by Apple's pricing system. This is a
-proposal, not a configured product or revenue forecast. Review actual provider input/output
+Owner-approved starting price: EUR 0.99/month, localized by Apple's pricing system. App Store Connect product 6840757800 is saved as Prepare for Submission; not on sale. Review actual provider input/output
 costs, Apple commissions and taxes before enabling sales. No unlimited AI promise.
 
 Product ID: `com.radioonlinepro.player.glow43.pro.monthly` (new monthly auto-renewable subscription).

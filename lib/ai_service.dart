@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'config.dart';
 
-const aiStyles = {'anime':'Anime', 'cartoon':'3D Cartoon', 'cyberpunk':'Cyberpunk', 'comic':'Comic', 'oil':'Oil painting'};
+const aiStyles = {'anime':'Anime', 'cartoon':'3D Cartoon', 'cyberpunk':'Cyberpunk', 'comic':'Comic', 'oil':'Oil painting', 'young_adult':'Younger adult', 'space_hero':'Space hero', 'fairytale':'Fairytale hero'};
 class LimitException implements Exception {}
 Future<File> generateAi(File src, String style) async {
   if (!cloudEnabled) throw StateError('Cloud generation is not configured.');

@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
+import 'creative_effects.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:gal/gal.dart';
@@ -38,12 +40,12 @@ class _EditorPageState extends State<EditorPage> {
   final picker=ImagePicker();
   final boundary=GlobalKey();
   File? image, original;
-  bool compare=false, busy=false, aiBusy=false, generated=false;
+  bool compare=false, busy=false, aiBusy=false, generated=false, artEdited=false;
   int look=0, preset=0;
   double intensity=1;
   String aiStyle='anime';
   bool get locked=>busy||aiBusy;
-  bool get canCompare=>image!=null && (look!=0 && intensity>0 || generated);
+  bool get canCompare=>image!=null && (look!=0 && intensity>0 || generated || artEdited);
   void toast(String value) {if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));}
   Future<void> pick(ImageSource source) async {
     try {
@@ -54,7 +56,7 @@ class _EditorPageState extends State<EditorPage> {
       final codec=await ui.instantiateImageCodec(await file.readAsBytes());
       codec.dispose();
       if(!mounted) return;
-      setState(() {image=file;original=file;generated=false;compare=false;});
+      setState(() {image=file;original=file;generated=false;artEdited=false;compare=false;});
     } catch (_) { toast(tr('Could not open the photo. Check camera or photo access in Settings.', 'Fotografia nu a putut fi deschisă. Verifică accesul la Cameră sau Poze din Setări.')); }
   }
   Future<File> export() async {
@@ -115,6 +117,46 @@ class _EditorPageState extends State<EditorPage> {
     catch (_) {toast(tr('AI is unavailable. Your original photo is unchanged.', 'AI nu este disponibil. Fotografia originală a rămas neschimbată.'));}
     finally {if(mounted) setState(()=>aiBusy=false);}
   }
+  Future<void> localArt(String mode) async {
+    if (original == null || locked) return;
+    setState(() => busy=true);
+    try {
+      final bytes=await compute(renderArt, <String,Object>{'bytes':await original!.readAsBytes(), 'mode':mode});
+      final dir=await getTemporaryDirectory();
+      final file=await File('${dir.path}/glow43_art_${DateTime.now().microsecondsSinceEpoch}.png').writeAsBytes(bytes);
+      if(mounted) setState(() {image=file;look=0;artEdited=true;generated=false;compare=false;});
+    } catch (_) {toast(tr('Art effect failed. Your original is safe.', 'Efectul nu a reușit. Originalul este păstrat.'));}
+    finally {if(mounted) setState(() => busy=false);}
+  }
+  Future<void> motion(String mode) async {
+    if (image == null || locked) return;
+    setState(() => busy=true);
+    File? file;
+    try {
+      final still=await export();
+      final bytes=await compute(renderMotion,<String,Object>{'bytes':await still.readAsBytes(),'mode':mode});
+      final dir=await getTemporaryDirectory();
+      file=await File('${dir.path}/glow43_motion_${DateTime.now().microsecondsSinceEpoch}.gif').writeAsBytes(bytes);
+      if(!mounted) return;
+      final share=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:Text(tr('Your motion poster','Posterul tău animat')),
+        content:Column(mainAxisSize:MainAxisSize.min,children:[
+          SizedBox(height:280,child:Image.memory(bytes,gaplessPlayback:true)),
+          Text(tr('Looping GIF · 480 px wide. Photo movement, not facial animation.', 'GIF în buclă · lățime 480 px. Mișcarea fotografiei, fără animarea feței.')),
+        ]),actions:[
+          TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(tr('Close','Închide'))),
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(tr('Save GIF','Salvează GIF'))),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(tr('Share GIF','Distribuie GIF'))),
+        ]));
+      if(share==null || !mounted) return;
+      if(share) {
+        final box=context.findRenderObject() as RenderBox;
+        await Share.shareXFiles([XFile(file.path,mimeType:'image/gif')],
+          sharePositionOrigin:box.localToGlobal(Offset.zero)&box.size);
+      } else {await Gal.putImage(file.path);toast(tr('GIF saved to Photos.', 'GIF salvat în Poze.'));}
+    } catch (_) {toast(tr('Animation export failed. Please try again.', 'Exportul animației a eșuat. Încearcă din nou.'));}
+    finally {if(mounted) setState(()=>busy=false);}
+  }
   Widget photo(File file,{bool filtered=false}) => ColorFiltered(
     colorFilter:ColorFilter.matrix(filtered?blendedMatrix(look,intensity):identityMatrix),
     child:Image.file(file,fit:BoxFit.cover,width:double.infinity,height:double.infinity,
@@ -173,6 +215,22 @@ class _EditorPageState extends State<EditorPage> {
         onChanged:locked?null:(value)=>setState(()=>intensity=value))),Text('${(intensity*100).round()}%')]),
       Wrap(spacing:8,children:[TextButton.icon(onPressed:locked?null:saveRecipe,icon:const Icon(Icons.bookmark_add_outlined),label:Text(tr('Save style','Salvează stilul'))),
         TextButton.icon(onPressed:locked?null:loadRecipe,icon:const Icon(Icons.bookmark_outline),label:Text(tr('Load style','Încarcă stilul')))]),
+      const Divider(),
+      Text(tr('Art lab · on your iPhone','Atelier de artă · pe iPhone'),style:Theme.of(context).textTheme.titleMedium),
+      Text(tr('Original comic, pop art and pencil effects. No upload.', 'Efecte originale de benzi desenate, pop art și creion. Fără încărcare online.')),
+      Wrap(spacing:8,children:[
+        for(final e in {'comic':tr('Comic portrait','Portret comic'),'pop':'Pop Art','sketch':tr('Pencil sketch','Desen în creion')}.entries)
+          ActionChip(label:Text(e.value),onPressed:locked||image==null?null:()=>localArt(e.key)),
+        ActionChip(label:Text(tr('Reset photo','Revino la original')),onPressed:locked||image==null?null:()=>setState(() {image=original;look=0;generated=false;artEdited=false;compare=false;})),
+      ]),
+      const SizedBox(height:12),
+      Text(tr('Motion studio','Studio de animație'),style:Theme.of(context).textTheme.titleMedium),
+      Text(tr('Turn your current edit into a looping motion poster. Works offline.', 'Transformă fotografia editată într-un poster animat în buclă. Funcționează offline.')),
+      Wrap(spacing:8,children:[for(final e in {'pulse':tr('Pulse','Puls'),'drift':tr('Drift','Plutire'),'orbit':tr('Orbit','Orbită')}.entries)
+        ActionChip(avatar:const Icon(Icons.motion_photos_on,size:18),label:Text(e.value),onPressed:locked||image==null?null:()=>motion(e.key))]),
+      if(!cloudEnabled) Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Text(tr(
+        'AI portraits and a younger adult appearance require the cloud service, which is not connected in this preview. Local art effects do not change age or generate famous characters.',
+        'Portretele AI și aspectul de adult mai tânăr necesită serviciul cloud, neconectat în acest preview. Efectele locale nu schimbă vârsta și nu generează personaje celebre.'),style:const TextStyle(color:Colors.white60))),
       if(cloudEnabled)...[
         const Divider(),Text(tr('AI transformations · Pro','Transformări AI · Pro'),style:Theme.of(context).textTheme.titleMedium),
         Wrap(spacing:8,children:[for(final style in aiStyles.entries) ChoiceChip(label:Text(style.value),selected:aiStyle==style.key,
