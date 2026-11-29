@@ -67,7 +67,7 @@ class _EditorPageState extends State<EditorPage> {
       final data=await output.toByteData(format:ui.ImageByteFormat.png);
       if(data==null) throw StateError('Export failed');
       final dir=await getTemporaryDirectory();
-      return File('${dir.path}/glow43_${DateTime.now().microsecondsSinceEpoch}.png').writeAsBytes(data.buffer.asUint8List());
+      return await File('${dir.path}/glow43_${DateTime.now().microsecondsSinceEpoch}.png').writeAsBytes(data.buffer.asUint8List());
     } finally {output.dispose();}
   }
   Future<void> output(bool share) async {

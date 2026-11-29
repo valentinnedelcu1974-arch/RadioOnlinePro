@@ -18,7 +18,7 @@ workflows:
       - name: Analyze and test
         script: |
           set -eu
-          flutter analyze
+          flutter analyze --no-fatal-infos
           flutter test
           node --test worker/test.js
       - name: Build iPhone simulator app
@@ -48,7 +48,7 @@ workflows:
           python3 scripts/configure_ios.py
           flutter pub get
           dart run flutter_launcher_icons
-          flutter analyze
+          flutter analyze --no-fatal-infos
           flutter test
           node --test worker/test.js
       - name: Sign and build

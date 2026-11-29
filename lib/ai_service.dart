@@ -20,7 +20,7 @@ Future<File> generateAi(File src, String style) async {
     final request = http.MultipartRequest('POST', Uri.parse('$backendUrl/generate'))
       ..headers['x-customer-id'] = user
       ..fields['style'] = style
-      ..files.add(await http.MultipartFile.fromPath('image', src.path, contentType: MediaType('image', src.path.toLowerCase().endswith('.png') ? 'png' : src.path.toLowerCase().endswith('.webp') ? 'webp' : 'jpeg')));
+      ..files.add(await http.MultipartFile.fromPath('image', src.path, contentType: MediaType('image', src.path.toLowerCase().endsWith('.png') ? 'png' : src.path.toLowerCase().endsWith('.webp') ? 'webp' : 'jpeg')));
     final response = await http.Response.fromStream(await client.send(request)).timeout(const Duration(seconds:120));
     if (response.statusCode == 402 || response.statusCode == 429) throw LimitException();
     if (response.statusCode != 200) throw Exception(tr('Generation is unavailable. No result was saved.', 'Generarea nu este disponibilă. Nu a fost salvat niciun rezultat.'));
@@ -28,6 +28,6 @@ Future<File> generateAi(File src, String style) async {
     final bytes = base64Decode(payload['image'] as String);
     if (bytes.isEmpty || bytes.length > 20 * 1024 * 1024) throw const FormatException('Invalid image');
     final dir = await getTemporaryDirectory();
-    return File('${dir.path}/glow43_ai_${DateTime.now().microsecondsSinceEpoch}.png').writeAsBytes(bytes);
+    return await File('${dir.path}/glow43_ai_${DateTime.now().microsecondsSinceEpoch}.png').writeAsBytes(bytes);
   } finally { client.close(); }
 }
