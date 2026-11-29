@@ -1,59 +1,68 @@
 workflows:
-  radio-validation:
-    name: Radio 43 simulator tests
+  glow43-validation:
+    name: Glow43 photo editor validation
     instance_type: mac_mini_m2
+    max_build_duration: 45
     environment:
+      flutter: stable
       xcode: latest
+      cocoapods: default
     scripts:
-      - name: Generate project and test
+      - name: Generate native iOS project
         script: |
           set -eu
-          unzip -oq RadioOnlinePro_iOS_Source.zip
-          cd RadioOnlinePro
-          command -v xcodegen || brew install xcodegen
-          xcodegen generate
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; devices=[d for group in json.load(sys.stdin)["devices"].values() for d in group]; print(next(d["udid"] for d in devices if d["name"] in ["iPhone 17 Pro","iPhone 16 Pro","iPhone 15 Pro"]))')
-          xcodebuild test -scheme RadioOnlinePro -destination "platform=iOS Simulator,id=$DEVICE" -parallel-testing-enabled NO -derivedDataPath build -resultBundlePath tests.xcresult CODE_SIGNING_ALLOWED=NO
-          xcrun simctl boot "$DEVICE" || true
-          xcrun simctl bootstatus "$DEVICE" -b
-
-          xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/RadioOnlinePro.app
-          xcrun simctl launch "$DEVICE" com.radioonlinepro.player
-          sleep 5
-          xcrun simctl io "$DEVICE" screenshot Radio43-AppStore.png
+          flutter create --empty --platforms=ios --project-name glowup --org com.radioonlinepro --no-pub .
+          python3 scripts/configure_ios.py
+          flutter pub get
+          dart run flutter_launcher_icons
+      - name: Analyze and test
+        script: |
+          set -eu
+          flutter analyze
+          flutter test
+          node --test worker/test.js
+      - name: Build iPhone simulator app
+        script: flutter build ios --simulator --debug
     artifacts:
-      - RadioOnlinePro/tests.xcresult
-      - RadioOnlinePro/Radio43-AppStore.png
-  radio-testflight:
-    name: Radio 43 TestFlight
+      - build/ios/iphonesimulator/*.app
+  glow43-testflight-preview:
+    name: Glow43 free local editor - TestFlight preview
     instance_type: mac_mini_m2
+    max_build_duration: 60
     integrations:
       app_store_connect: Mercury Power Twin Cloud
     environment:
+      flutter: stable
       xcode: latest
+      cocoapods: default
       ios_signing:
         provisioning_profiles:
           - radio43_codemagic_appstore
         certificates:
           - mercury_power_twin_reused_distribution
     scripts:
-      - name: Generate release project
+      - name: Configure existing Apple identity
         script: |
           set -eu
-          unzip -oq RadioOnlinePro_iOS_Source.zip
-          cd RadioOnlinePro
-          command -v xcodegen || brew install xcodegen
+          flutter create --empty --platforms=ios --project-name glowup --org com.radioonlinepro --no-pub .
+          python3 scripts/configure_ios.py
+          flutter pub get
+          dart run flutter_launcher_icons
+          flutter analyze
+          flutter test
+          node --test worker/test.js
+      - name: Sign and build
+        script: |
+          set -eu
+          xcode-project use-profiles
           LATEST=$(app-store-connect get-latest-testflight-build-number 6830363430)
           [[ "$LATEST" =~ ^[0-9]+$ ]]
-          sed -i '' "s/CURRENT_PROJECT_VERSION: '1'/CURRENT_PROJECT_VERSION: '$((LATEST + 1))'/" project.yml
-          xcodegen generate
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"].startswith("iPhone")))')
-          xcodebuild test -scheme RadioOnlinePro -destination "platform=iOS Simulator,id=$DEVICE" -parallel-testing-enabled NO -resultBundlePath tests.xcresult CODE_SIGNING_ALLOWED=NO
-          xcode-project use-profiles
-          xcode-project build-ipa --project RadioOnlinePro.xcodeproj --scheme RadioOnlinePro
+          flutter build ipa --release --build-name=1.0 --build-number=$((LATEST + 1)) --export-options-plist=/Users/builder/export_options.plist
     artifacts:
-      - RadioOnlinePro/build/ios/ipa/*.ipa
+      - build/ios/ipa/*.ipa
     publishing:
       app_store_connect:
         auth: integration
         submit_to_testflight: true
+# Monetized AI release intentionally has no auto-publish workflow yet. It requires
+# a deployed, tested backend, verified store products and approved cost allowance.

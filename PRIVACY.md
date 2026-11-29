@@ -1,16 +1,29 @@
-# Radio 43 — Privacy Policy
+# Glow43 privacy — draft pending service configuration
 
-Effective 10 November 2026. Applies to version 1.0 build 9 and later, bundle com.radioonlinepro.player. Earlier builds had an optional advertising test; this build removes Google Mobile Ads and UMP entirely.
+Controller/contact: Iulian Valentin Nedelcu, valentin.nedelcu@icloud.com.
 
-Developer: Iulian Valentin Nedelcu. Contact: valentin.nedelcu@icloud.com.
+The free local editor reads only photographs you choose or capture. Filters, previews and
+export rendering run on your device. The app temporarily stores selected/exported images in
+its app cache. Exported images are written to Photos only on request; sharing occurs through
+the iOS share sheet you invoke. The app stores onboarding preference and an optional edit
+recipe locally. Settings can delete the recipe. Uninstalling removes the app sandbox; images
+you saved in Photos remain under your control.
 
-## Local data
-Station favorites, listening references and personal notes are stored in local iOS preferences. Searches run locally. No developer backend, user accounts, subscriptions, advertising SDKs or analytics are included. No tracking, IDFA access, microphone, camera, contacts or location permission. No audio recording or downloads. Local data is removed on app deletion, subject to Apple backup settings.
+The local preview does not initialize purchase services or send images to a server. It has
+no advertising or tracking SDK and does not require an account.
 
-## Connections
-Playback connects directly to the selected broadcaster: icecast.vrtcdn.be for the 21 VRT streams or radio.mdkband.com for MDK. These providers receive IP address and connection details and may keep their own logs. MDK metadata is requested before playback and every 20 seconds to verify attribution. VRT playback does not request MDK metadata. The bundled catalog is searched locally; there is no Radio Browser request. Opening source/license links sends ordinary browser data to the destination site.
+Optional paid AI release (not enabled in the preview): each upload requires explicit consent
+naming Cloudflare and OpenAI. Only the selected image and fixed style are sent for processing.
+A RevenueCat anonymous customer identifier is used to verify the Apple subscription. The
+backend stores a hashed customer identifier and period usage counters, without storing photo
+contents in its own database. Providers process connections, purchase and image information
+under their applicable terms, including any applicable retention. Their current settings and
+retention must be confirmed before release. App Store purchases are managed by Apple;
+RevenueCat processes subscription receipts/customer status. This data is not sold for ads.
 
-The developer does not collect these playback requests through a developer server. No app-added ads are shown; broadcaster-originated programming may contain its own advertising.
+Contact the controller to exercise data rights or request help. Do not upload other people's
+photographs without their permission. Declining AI upload leaves local tools available.
 
-## Support and Apple
-If you email support, the developer receives your email and information you include, used to handle that request. Request deletion at the contact address. Apple handles TestFlight, App Store, backups and optional diagnostics under its own policies. Feedback/crash information you choose to share through Apple may be available to the developer.
+Before publication: replace this draft with verified controller/vendor retention details and
+publish at https://valentinnedelcu1974-arch.github.io/glow43/privacy.html . The app must not
+be submitted to App Review with an unavailable privacy URL or inaccurate privacy answers.
