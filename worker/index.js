@@ -47,7 +47,7 @@ export default {
   if(!reservation.ok) return reply('limit reached',429);
   const {token}=await reservation.json();
   const out=new FormData();
-  out.append('model',env.IMAGE_MODEL||'gpt-image-1');
+  out.append('model',env.IMAGE_MODEL||'gpt-image-2.6-flare');
   out.append('image',image,image.type==='image/png'?'photo.png':'photo.jpg');
   out.append('prompt',STYLES[style]);out.append('size','1024x1024');out.append('quality','low');
   let upstream;

@@ -3,7 +3,7 @@ main = "index.js"
 compatibility_date = "2026-11-01"
 [vars]
 PRODUCT_ID = "com.radioonlinepro.player.glow43.pro.monthly"
-IMAGE_MODEL = "gpt-image-1"
+IMAGE_MODEL = "gpt-image-2.6-flare"
 # Zero disables generation until the owner approves a budget and configures secrets.
 MAX_DAILY_GENERATIONS = "0"
 [[durable_objects.bindings]]

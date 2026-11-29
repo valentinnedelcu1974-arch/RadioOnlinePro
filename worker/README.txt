@@ -15,3 +15,7 @@ Glow43 AI backend — setup required, not yet deployed
 
 Tests: node --test worker/test.js
 The source includes no real API key or preauthorized paid service. The preview hides AI.
+
+The retired gpt-image-1 model from the shared example is not used. The default is
+gpt-image-2.6-flare (Images edits API, 1024x1024, low quality). Verify actual
+input/output charges and current availability before enabling the service.
