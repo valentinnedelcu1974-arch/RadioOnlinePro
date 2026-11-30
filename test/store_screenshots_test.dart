@@ -19,9 +19,10 @@ void main(){
    final root=Platform.environment['FLUTTER_ROOT']!;
    final files=Directory('$root/bin/cache/artifacts/material_fonts').listSync(recursive:true).whereType<File>().where((f)=>f.path.endsWith('Roboto-Regular.ttf')).toList();
    if(files.isEmpty)throw StateError('Roboto font unavailable');
-   final loader=FontLoader('Roboto');
-   loader.addFont(files.first.readAsBytes().then((b)=>ByteData.sublistView(b)));
-   await loader.load();
+   for(final family in ['Roboto','.SF UI Text','.SF UI Display','.AppleSystemUIFont']){
+    final loader=FontLoader(family);loader.addFont(files.first.readAsBytes().then((b)=>ByteData.sublistView(b)));await loader.load();
+   }
+   final icons=FontLoader('MaterialIcons');icons.addFont(File('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf').readAsBytes().then((b)=>ByteData.sublistView(b)));await icons.load();
   });
   final key=GlobalKey();
   await tester.pumpWidget(RepaintBoundary(key:key,child:const Glow43App(onboarded:true)));
