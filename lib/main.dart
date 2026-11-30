@@ -16,6 +16,7 @@ import 'onboarding.dart';
 import 'paywall.dart';
 import 'settings.dart';
 import 'pro_studio.dart';
+import 'avatar_studio.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -216,6 +217,9 @@ class _EditorPageState extends State<EditorPage> {
         onChanged:locked?null:(value)=>setState(()=>intensity=value))),Text('${(intensity*100).round()}%')]),
       Wrap(spacing:8,children:[TextButton.icon(onPressed:locked?null:saveRecipe,icon:const Icon(Icons.bookmark_add_outlined),label:Text(tr('Save style','Salvează stilul'))),
         TextButton.icon(onPressed:locked?null:loadRecipe,icon:const Icon(Icons.bookmark_outline),label:Text(tr('Load style','Încarcă stilul')))]),
+      const Divider(),
+      FilledButton.icon(onPressed:locked?null:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const AvatarStudio())),icon:const Icon(Icons.emoji_emotions_outlined),label:Text(tr('Emoji & Avatar Studio','Studio Emoji & Avatare'))),
+      Text(tr('12 themes · manual creator · surprise generator · photo stickers','12 teme · creator manual · generator automat · stickere din poze')),
       const Divider(),
       FilledButton.icon(onPressed:locked||image==null?null:() async {
         final file=await Navigator.of(context).push<File>(MaterialPageRoute(builder:(_)=>ProStudio(source:image!)));
