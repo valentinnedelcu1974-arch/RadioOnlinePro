@@ -24,6 +24,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Beauty & Pro Studio'),findsOneWidget);
     expect(find.byType(InteractiveViewer),findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('No face detected'),200);
     expect(find.textContaining('No face detected'),findsOneWidget);
     expect(tester.takeException(),isNull);
   });
