@@ -113,12 +113,12 @@ class _ProStudioState extends State<ProStudio> {
   }
   Color get selectedColor=>switch(colorTarget) {'Foundation'=>foundation,'Eyes'=>shadow,'Blush'=>blush,'Light'=>light,'Background'=>background,_=>lips};
   void setColor(Color value)=>setState(() {switch(colorTarget) {
-    case 'Foundation':foundation=value;foundationPower=foundationPower==0?.4:foundationPower;break;
-    case 'Eyes':shadow=value;shadowPower=shadowPower==0?.5:shadowPower;break;
-    case 'Blush':blush=value;blushPower=blushPower==0?.4:blushPower;break;
-    case 'Light':light=value;lightPower=lightPower==0?.2:lightPower;break;
+    case 'Foundation':foundation=value;foundationPower=foundationPower==0 ? 0.4:foundationPower;break;
+    case 'Eyes':shadow=value;shadowPower=shadowPower==0 ? 0.5:shadowPower;break;
+    case 'Blush':blush=value;blushPower=blushPower==0 ? 0.4:blushPower;break;
+    case 'Light':light=value;lightPower=lightPower==0 ? 0.2:lightPower;break;
     case 'Background':background=value;break;
-    default:lips=value;lipPower=lipPower==0?.55:lipPower;
+    default:lips=value;lipPower=lipPower==0 ? 0.55:lipPower;
   }});
   Widget control(String title,double value,double min,double max,ValueChanged<double> update,{bool process=false})=>Row(children:[
     SizedBox(width:103,child:Text(title,style:const TextStyle(fontSize:12))),
