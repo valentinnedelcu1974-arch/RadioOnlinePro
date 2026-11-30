@@ -14,7 +14,7 @@ void main() {
  });
  testWidgets('offline editor launches without AI purchases or uploads',(tester) async {
   await tester.pumpWidget(const Glow43App(onboarded:true));await tester.pumpAndSettle();
-  expect(find.text('Glow43'),findsOneWidget);expect(find.text('Creator'),findsOneWidget);
+  expect(find.text('Glaw Photo Creator X'),findsOneWidget);expect(find.text('Creator'),findsOneWidget);
   expect(find.text('Generate with AI'),findsNothing);expect(find.text('Glow43 Pro'),findsNothing);
  });
  testWidgets('onboarding tells users local tools are free',(tester) async {

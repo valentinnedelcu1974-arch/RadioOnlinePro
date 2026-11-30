@@ -1,0 +1,79 @@
+import Flutter
+import UIKit
+import Vision
+import CoreImage
+import CoreVideo
+
+// Local-only Vision processing. Results and face landmarks are never uploaded or persisted.
+final class GlawPortraitPlugin: NSObject, FlutterPlugin {
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(name: "glaw/portrait", binaryMessenger: registrar.messenger())
+    registrar.addMethodCallDelegate(GlawPortraitPlugin(), channel: channel)
+  }
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "analyze", let args = call.arguments as? [String: Any],
+          let path = args["path"] as? String else { result(FlutterMethodNotImplemented); return }
+    DispatchQueue.global(qos: .userInitiated).async {
+      autoreleasepool {
+        do {
+          guard let input = UIImage(contentsOfFile: path) else { throw NSError(domain: "Photo", code: 1) }
+          let scale = min(1, 1200 / max(input.size.width, input.size.height))
+          let size = CGSize(width: max(1, input.size.width * scale), height: max(1, input.size.height * scale))
+          let format = UIGraphicsImageRendererFormat(); format.scale = 1
+          let upright = UIGraphicsImageRenderer(size: size, format: format).image { _ in input.draw(in: CGRect(origin: .zero, size: size)) }
+          guard let cg = upright.cgImage, let png = upright.pngData() else { throw NSError(domain: "Photo", code: 2) }
+          let request = VNDetectFaceLandmarksRequest()
+          try VNImageRequestHandler(cgImage: cg, orientation: .up).perform([request])
+          var faces = [[String: Any]]()
+          for face in request.results ?? [] {
+            let b = face.boundingBox
+            func points(_ region: VNFaceLandmarkRegion2D?) -> [[Double]] {
+              guard let r = region else { return [] }
+              return (0..<r.pointCount).map { i in
+                let p = r.normalizedPoints[i]
+                return [Double(b.minX + CGFloat(p.x) * b.width), Double(1 - b.minY - CGFloat(p.y) * b.height)]
+              }
+            }
+            faces.append(["box": [Double(b.minX),Double(1-b.maxY),Double(b.width),Double(b.height)],
+              "lips": points(face.landmarks?.outerLips), "inner": points(face.landmarks?.innerLips),
+              "leftEye": points(face.landmarks?.leftEye), "rightEye": points(face.landmarks?.rightEye),
+              "leftBrow": points(face.landmarks?.leftEyebrow), "rightBrow": points(face.landmarks?.rightEyebrow)])
+          }
+          var output: [String: Any] = ["photo": FlutterStandardTypedData(bytes: png), "faces": faces]
+          if #available(iOS 15.0, *) {
+            do {
+              let segmentation = VNGeneratePersonSegmentationRequest()
+              segmentation.qualityLevel = .accurate
+              segmentation.outputPixelFormat = kCVPixelFormatType_OneComponent8
+              try VNImageRequestHandler(cgImage: cg, orientation: .up).perform([segmentation])
+              if let buffer = segmentation.results?.first?.pixelBuffer {
+                CVPixelBufferLockBaseAddress(buffer, .readOnly)
+                let base = CVPixelBufferGetBaseAddress(buffer)?.assumingMemoryBound(to: UInt8.self)
+                let stride = CVPixelBufferGetBytesPerRow(buffer)
+                let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
+                var total: Double = 0
+                if let base = base {
+                  for y in 0..<height { for x in 0..<width { total += Double(base[y*stride+x]) } }
+                }
+                CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
+                guard total / Double(max(1,width*height)) > 1 else { throw NSError(domain: "NoPerson", code: 3) }
+                let source = CIImage(cgImage: cg)
+                let small = CIImage(cvPixelBuffer: buffer)
+                let mask = small.transformed(by: CGAffineTransform(scaleX: source.extent.width/small.extent.width, y: source.extent.height/small.extent.height))
+                let clear = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0)).cropped(to: source.extent)
+                let cut = source.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: clear, kCIInputMaskImageKey: mask])
+                let context = CIContext()
+                if let image = context.createCGImage(cut, from: source.extent), let bytes = UIImage(cgImage: image).pngData() {
+                  output["person"] = FlutterStandardTypedData(bytes: bytes)
+                }
+              }
+            } catch { output["segmentationError"] = true }
+          }
+          DispatchQueue.main.async { result(output) }
+        } catch {
+          DispatchQueue.main.async { result(FlutterError(code: "PHOTO_ANALYSIS", message: "Could not analyze this photo locally.", details: nil)) }
+        }
+      }
+    }
+  }
+}

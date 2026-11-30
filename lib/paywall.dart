@@ -44,7 +44,7 @@ class _PaywallState extends State<_Paywall> {
   }
   @override Widget build(BuildContext context) => SafeArea(child: SingleChildScrollView(
     padding:const EdgeInsets.all(24), child: Column(mainAxisSize:MainAxisSize.min, children:[
-      const Text('Glow43 Pro',style:TextStyle(fontSize:26,fontWeight:FontWeight.bold)),
+      const Text('Glaw Photo Creator X Pro',style:TextStyle(fontSize:26,fontWeight:FontWeight.bold)),
       const SizedBox(height:12),
       Text(tr('Up to 20 AI transformations each subscription month. Local photo tools remain free.',
         'Până la 20 de transformări AI în fiecare lună de abonament. Instrumentele foto locale rămân gratuite.')),

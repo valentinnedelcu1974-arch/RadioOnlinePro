@@ -1,5 +1,5 @@
 // Public configuration only. Secrets belong in the server's secret store.
-const appName = 'Glow43';
+const appName = 'Glaw Photo Creator X';
 const backendUrl = String.fromEnvironment('AI_BACKEND_URL');
 const revenueCatKey = String.fromEnvironment('REVENUECAT_PUBLIC_KEY');
 const privacyUrl = 'https://valentinnedelcu1974-arch.github.io/glow43/privacy.html';

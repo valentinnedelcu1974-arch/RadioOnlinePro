@@ -15,6 +15,7 @@ import 'filters.dart';
 import 'onboarding.dart';
 import 'paywall.dart';
 import 'settings.dart';
+import 'pro_studio.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -79,7 +80,7 @@ class _EditorPageState extends State<EditorPage> {
       if(!mounted) return;
       if(share) {
         final render=context.findRenderObject() as RenderBox;
-        await Share.shareXFiles([XFile(file.path)],text:generated?'AI image · Made with Glow43':'Made with Glow43',
+        await Share.shareXFiles([XFile(file.path)],text:generated?'AI image · Made with Glaw Photo Creator X':'Made with Glaw Photo Creator X',
           sharePositionOrigin:render.localToGlobal(Offset.zero)&render.size);
       } else {await Gal.putImage(file.path);toast(tr('Saved to Photos.', 'Salvat în Poze.'));}
     } catch (_) {toast(tr('Export failed. Please try again and check Photos permissions.', 'Exportul a eșuat. Încearcă din nou și verifică permisiunea Poze.'));}
@@ -174,10 +175,10 @@ class _EditorPageState extends State<EditorPage> {
         Expanded(child:Stack(fit:StackFit.expand,children:[photo(image!,filtered:true),label(tr('AFTER','DUPĂ'))])),
       ]) else photo(image!,filtered:true),
       Positioned(right:12,bottom:12,child:Container(padding:const EdgeInsets.all(6),
-        color:Colors.black54,child:Text(generated?'Glow43 · AI':'Glow43',style:const TextStyle(fontWeight:FontWeight.bold)))),
+        color:Colors.black54,child:Text(generated?'Glaw Photo Creator X · AI':'Glaw Photo Creator X',style:const TextStyle(fontWeight:FontWeight.bold)))),
     ]))))));
   @override Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('Glow43',style:TextStyle(fontWeight:FontWeight.w800)),actions:[
+    appBar:AppBar(title:const Text('Glaw Photo Creator X',style:TextStyle(fontWeight:FontWeight.w800,fontSize:19)),actions:[
       IconButton(tooltip:tr('Settings','Setări'),onPressed:locked?null:()=>showSettings(context),icon:const Icon(Icons.tune))]),
     body:SafeArea(child:ListView(padding:const EdgeInsets.fromLTRB(16,4,16,24),children:[
       Text(tr('One photo. Your signature style.', 'O fotografie. Stilul tău.'),style:Theme.of(context).textTheme.headlineSmall),
@@ -216,6 +217,12 @@ class _EditorPageState extends State<EditorPage> {
       Wrap(spacing:8,children:[TextButton.icon(onPressed:locked?null:saveRecipe,icon:const Icon(Icons.bookmark_add_outlined),label:Text(tr('Save style','Salvează stilul'))),
         TextButton.icon(onPressed:locked?null:loadRecipe,icon:const Icon(Icons.bookmark_outline),label:Text(tr('Load style','Încarcă stilul')))]),
       const Divider(),
+      FilledButton.icon(onPressed:locked||image==null?null:() async {
+        final file=await Navigator.of(context).push<File>(MaterialPageRoute(builder:(_)=>ProStudio(source:image!)));
+        if(file!=null&&mounted) setState(() {image=file;look=0;intensity=1;artEdited=true;generated=false;compare=false;});
+      },icon:const Icon(Icons.face_retouching_natural),label:Text(tr('Beauty • Lights • Pro Studio','Machiaj • Lumini • Studio Pro'))),
+      Text(tr('Makeup, any RGB shade, lighting, backgrounds and professional adjustments.','Machiaj, orice nuanță RGB, lumini, fundaluri și reglaje foto.')),
+      const Divider(),
       Text(tr('Art lab · on your iPhone','Atelier de artă · pe iPhone'),style:Theme.of(context).textTheme.titleMedium),
       Text(tr('Original comic, pop art and pencil effects. No upload.', 'Efecte originale de benzi desenate, pop art și creion. Fără încărcare online.')),
       Wrap(spacing:8,children:[
@@ -245,7 +252,7 @@ class _EditorPageState extends State<EditorPage> {
       ]),
       if(busy||aiBusy) const Padding(padding:EdgeInsets.all(12),child:LinearProgressIndicator()),
       const SizedBox(height:10),
-      Text(tr('Export is 1080 px wide. Share using any compatible app, including TikTok. Glow43 is independent and is not affiliated with TikTok.',
-        'Export la lățimea de 1080 px. Distribuie în orice aplicație compatibilă, inclusiv TikTok. Glow43 este independentă și nu este afiliată TikTok.'),style:const TextStyle(color:Colors.white54,fontSize:12)),
+      Text(tr('Export is 1080 px wide. Share using any compatible app, including TikTok. Glaw Photo Creator X is independent and is not affiliated with TikTok.',
+        'Export la lățimea de 1080 px. Distribuie în orice aplicație compatibilă, inclusiv TikTok. Glaw Photo Creator X este independentă și nu este afiliată TikTok.'),style:const TextStyle(color:Colors.white54,fontSize:12)),
     ])));
 }

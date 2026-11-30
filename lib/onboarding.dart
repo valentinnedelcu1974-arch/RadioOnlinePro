@@ -8,7 +8,7 @@ class OnboardingPage extends StatelessWidget {
  @override Widget build(BuildContext context)=>Scaffold(body:SafeArea(child:Center(child:SingleChildScrollView(
   padding:const EdgeInsets.all(28),child:Column(mainAxisSize:MainAxisSize.min,children:[
    const Icon(Icons.auto_awesome,size:80,color:Color(0xFFCF67FA)),const SizedBox(height:24),
-   const Text('Glow43',style:TextStyle(fontSize:40,fontWeight:FontWeight.bold)),const SizedBox(height:16),
+   const Text('Glaw Photo Creator X',style:TextStyle(fontSize:40,fontWeight:FontWeight.bold)),const SizedBox(height:16),
    Text(tr('Make your photos ready to share.', 'Pregătește fotografiile pentru distribuire.'),textAlign:TextAlign.center,style:const TextStyle(fontSize:24)),
    const SizedBox(height:20),
    Text(tr('Choose a photo. Pick Creator, Small shop or Profile. Adjust a look, compare before/after and export in your chosen format.',

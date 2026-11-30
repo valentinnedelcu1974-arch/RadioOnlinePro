@@ -2,7 +2,7 @@ from pathlib import Path
 import plistlib,re
 p=Path('ios/Runner/Info.plist')
 with p.open('rb') as f: data=plistlib.load(f)
-data.update(CFBundleDisplayName='Glow43',NSCameraUsageDescription='Take a photo to edit in Glow43.',NSPhotoLibraryUsageDescription='Choose a photo to edit in Glow43.',NSPhotoLibraryAddUsageDescription='Save your exported photo to Photos.',ITSAppUsesNonExemptEncryption=False)
+data.update(CFBundleDisplayName='Glaw Photo Creator X',NSCameraUsageDescription='Take a photo to edit in Glaw Photo Creator X.',NSPhotoLibraryUsageDescription='Choose a photo to edit in Glaw Photo Creator X.',NSPhotoLibraryAddUsageDescription='Save your exported photo to Photos.',ITSAppUsesNonExemptEncryption=False)
 with p.open('wb') as f: plistlib.dump(data,f)
 p=Path('ios/Runner.xcodeproj/project.pbxproj');s=p.read_text()
 s=re.sub(r'PRODUCT_BUNDLE_IDENTIFIER = [^;]+;', 'PRODUCT_BUNDLE_IDENTIFIER = com.radioonlinepro.player;',s)
@@ -21,4 +21,14 @@ if 'PrivacyInfo.xcprivacy' not in s:
  s=s.replace('/* Begin PBXFileReference section */','/* Begin PBXFileReference section */\n\t\tA43A43A43A43A43A43A43002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };')
  s=s.replace('/* Runner */ = {\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = (','/* Runner */ = {\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = (\n\t\t\t\tA43A43A43A43A43A43A43002 /* PrivacyInfo.xcprivacy */,')
  s=re.sub(r'(isa = PBXResourcesBuildPhase;\n\s*buildActionMask = [^;]+;\n\s*files = \()',r'\1\n\t\t\t\tA43A43A43A43A43A43A43001 /* PrivacyInfo.xcprivacy in Resources */,',s,count=1)
+ p.write_text(s)
+# Keep native Vision integration in AppDelegate's compiled file, avoiding generated-project drift.
+p=Path('ios/Runner/AppDelegate.swift');s=p.read_text()
+if 'GlawPortraitPlugin.register' not in s:
+ for registry in ['engineBridge.pluginRegistry', 'self']:
+  needle=f'GeneratedPluginRegistrant.register(with: {registry})'
+  if needle in s:
+   s=s.replace(needle,needle+f'\n    if let registrar = {registry}.registrar(forPlugin: "GlawPortraitPlugin") {{ GlawPortraitPlugin.register(with: registrar) }}')
+ if 'GlawPortraitPlugin.register' not in s: raise RuntimeError('Unsupported Flutter AppDelegate template')
+ s+='\n'+Path('native/GlawPortrait.swift').read_text()
  p.write_text(s)
