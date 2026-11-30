@@ -25,7 +25,12 @@ void main(){
    final icons=FontLoader('MaterialIcons');icons.addFont(File('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf').readAsBytes().then((b)=>ByteData.sublistView(b)));await icons.load();
   });
   final key=GlobalKey();
-  await tester.pumpWidget(RepaintBoundary(key:key,child:const Glow43App(onboarded:true)));
+  await tester.pumpWidget(Builder(builder:(context){
+   final app=const Glow43App(onboarded:true).build(context) as MaterialApp;
+   final theme=app.theme!;
+   return RepaintBoundary(key:key,child:MaterialApp(debugShowCheckedModeBanner:false,
+    theme:theme.copyWith(textTheme:theme.textTheme.apply(fontFamily:'Roboto'),primaryTextTheme:theme.primaryTextTheme.apply(fontFamily:'Roboto')),home:app.home));
+  }));
   await tester.pumpAndSettle();
   await tester.scrollUntilVisible(find.text('Emoji & Avatar Studio'),150,scrollable:find.byWidgetPredicate((w)=>w is Scrollable && w.axisDirection==AxisDirection.down));
   await tester.tap(find.text('Emoji & Avatar Studio'));await tester.pumpAndSettle();
