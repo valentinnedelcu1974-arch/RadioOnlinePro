@@ -13,7 +13,14 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel,(call) async {
       expect(call.method,'analyze');return {'photo':photo,'faces':[]};
     });
-    await tester.pumpWidget(MaterialApp(home:ProStudio(source:File('/unused/local-test.png'))));
+    // The engine image decoder needs the real async zone, not the test clock.
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(home:ProStudio(source:File('/unused/local-test.png'))));
+      for(var attempt=0;attempt<100 && find.byType(InteractiveViewer).evaluate().isEmpty;attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds:20));
+        await tester.pump();
+      }
+    });
     await tester.pumpAndSettle();
     expect(find.text('Beauty & Pro Studio'),findsOneWidget);
     expect(find.byType(InteractiveViewer),findsOneWidget);
