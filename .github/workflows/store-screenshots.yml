@@ -1,0 +1,23 @@
+name: Glaw real UI screenshots
+on:
+  push:
+    branches: [store-screenshots]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test test/store_screenshots_test.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Glaw-AppStore-Screenshots
+          path: store-screenshots/*.png
+          if-no-files-found: error
