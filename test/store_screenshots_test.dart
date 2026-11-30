@@ -26,13 +26,13 @@ void main(){
   final key=GlobalKey();
   await tester.pumpWidget(RepaintBoundary(key:key,child:const Glow43App(onboarded:true)));
   await tester.pumpAndSettle();
-  await tester.scrollUntilVisible(find.text('Emoji & Avatar Studio'),150);
+  await tester.scrollUntilVisible(find.text('Emoji & Avatar Studio'),150,scrollable:find.byWidgetPredicate((w)=>w is Scrollable && w.axisDirection==AxisDirection.down));
   await tester.tap(find.text('Emoji & Avatar Studio'));await tester.pumpAndSettle();
   Future<void> shot(String name)async{
    await tester.pump();
    final boundary=key.currentContext!.findRenderObject() as RenderRepaintBoundary;
-   final image=await boundary.toImage(pixelRatio:3);
-   final bytes=await image.toByteData(format:ui.ImageByteFormat.png);image.dispose();
+   final image=await tester.runAsync(()=>boundary.toImage(pixelRatio:3));
+   final bytes=await tester.runAsync(()=>image!.toByteData(format:ui.ImageByteFormat.png));image!.dispose();
    await tester.runAsync(()async{await Directory('store-screenshots').create(recursive:true);await File('store-screenshots/$name.png').writeAsBytes(bytes!.buffer.asUint8List());});
   }
   await shot('Glaw-Avatar-Studio');
