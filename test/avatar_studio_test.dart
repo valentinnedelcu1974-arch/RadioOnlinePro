@@ -8,7 +8,6 @@ void main(){
   await tester.tap(find.text('Emoji / sticker'));await tester.pumpAndSettle();
   await tester.scrollUntilVisible(find.text('Cyberpunk'),150);
   await tester.tap(find.text('Cyberpunk'));await tester.pumpAndSettle();
-  await tester.drag(find.byType(ListView),const Offset(0,1500));await tester.pumpAndSettle();
   final painter=tester.widgetList<CustomPaint>(find.byType(CustomPaint)).map((w)=>w.painter).whereType<AvatarPainter>().single;
   expect(painter.emoji,isTrue);expect(painter.theme,2);expect(painter.drawFace,isTrue);
   expect(tester.takeException(),isNull);

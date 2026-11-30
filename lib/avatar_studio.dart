@@ -59,7 +59,7 @@ class _AvatarStudioState extends State<AvatarStudio> {
   }
   Widget choices(List<String> names,int value,ValueChanged<int> change)=>Wrap(spacing:6,children:[for(var i=0;i<names.length;i++)ChoiceChip(label:Text(names[i]),selected:value==i,onSelected:busy?null:(_)=>setState(()=>change(i)))]);
   Widget slider(String label,double value,double min,double max,ValueChanged<double> change)=>Row(children:[SizedBox(width:90,child:Text(label)),Expanded(child:Slider(value:value,min:min,max:max,onChanged:busy?null:(v)=>setState(()=>change(v))))]);
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(tr('Emoji & Avatar Studio','Studio Emoji & Avatare'))),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(tr('Emoji & Avatar Studio','Studio Emoji & Avatare'))),body:SafeArea(child:SingleChildScrollView(padding:const EdgeInsets.all(16),child:Column(children:[
     Text(tr('Original illustrations and local photo stickers. No cloud AI.','Ilustrații originale și stickere foto locale. Fără AI în cloud.')),
     const SizedBox(height:12),
     Center(child:SizedBox(width:330,height:330,child:RepaintBoundary(key:capture,child:Stack(fit:StackFit.expand,children:[
@@ -85,7 +85,7 @@ class _AvatarStudioState extends State<AvatarStudio> {
     ],
     const SizedBox(height:12),Wrap(spacing:8,children:[FilledButton.icon(onPressed:busy?null:()=>export(false),icon:const Icon(Icons.save_alt),label:Text(tr('Save PNG','Salvează PNG'))),OutlinedButton.icon(onPressed:busy?null:()=>export(true),icon:const Icon(Icons.share),label:Text(tr('Share','Distribuie')))]),
     Text(tr('Emoji exports are PNG stickers, not new system keyboard characters.','Emoji-urile se exportă ca stickere PNG, nu caractere noi pentru tastatura sistemului.')),
-  ])));
+  ]))));
 }
 class AvatarPainter extends CustomPainter {
   final int theme,expression,hair,accessory,skin,hairColor,seed;final bool emoji,transparent,drawFace;
