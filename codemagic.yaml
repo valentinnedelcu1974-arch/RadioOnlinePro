@@ -30,7 +30,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 60
     integrations:
-      app_store_connect: Mercury Power Twin Cloud
+      app_store_connect: XStarCadAppStore
     environment:
       flutter: stable
       xcode: latest
@@ -63,6 +63,7 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true
+        submit_to_testflight: false
+        submit_to_app_store: false
 # Monetized AI release intentionally has no auto-publish workflow yet. It requires
 # a deployed, tested backend, verified store products and approved cost allowance.
