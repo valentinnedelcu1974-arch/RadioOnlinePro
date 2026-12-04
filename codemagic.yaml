@@ -39,7 +39,7 @@ workflows:
         provisioning_profiles:
           - radio43_codemagic_appstore
         certificates:
-          - mercury_power_twin_reused_distribution
+          - xstarcad_existing_distribution
     scripts:
       - name: Configure existing Apple identity
         script: |
