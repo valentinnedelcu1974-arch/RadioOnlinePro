@@ -1,3 +1,4 @@
+import 'package:sensors_plus/sensors_plus.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -100,6 +101,37 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     }
   });
 
+  Future<void> pivot() async {
+    bool turned = false;
+    await perform((c) async {
+      final clock = Stopwatch()..start();
+      var previous = 0;
+      var angle = 0.0;
+      var unsafeTilt = false;
+      final sensor = gyroscopeEventStream(samplingPeriod: const Duration(milliseconds: 20)).listen((event) {
+        final now = clock.elapsedMicroseconds;
+        final dt = (now - previous) / 1000000;
+        if (previous > 0 && dt < 0.12) angle += event.y * dt;
+        previous = now;
+        if (event.x.abs() > 0.7 || event.z.abs() > 0.7) unsafeTilt = true;
+      }, onError: (Object _) { unsafeTilt = true; });
+      try {
+        for (var i = 0; i < 12 && angle.abs() < 0.09; i++) {
+          if (!mounted || c != camera || unsafeTilt) return;
+          await HapticFeedback.heavyImpact();
+          await Future<void>.delayed(const Duration(milliseconds: 125));
+        }
+        turned = !unsafeTilt && angle.abs() >= 0.09;
+        if (mounted && c == camera && !turned) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Rotație insuficientă. Captura automată a fost oprită.')));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+        turned = turned && !unsafeTilt && mounted && c == camera;
+      } finally { await sensor.cancel(); }
+    });
+    if (turned && mounted) await capture(false);
+  }
+
   Widget dial(String label, double value, double min, double max, ValueChanged<double> preview, Future<void> Function(CameraController,double) apply) {
     if (max <= min) return const SizedBox.shrink();
     return Row(children: [SizedBox(width: 92,child: Text('$label ${value.toStringAsFixed(2)}')), Expanded(child: Slider(
@@ -129,6 +161,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
             onChanged: busy || recording ? null : (v){HapticFeedback.selectionClick(); setState(()=>delay=v!);}),
           DropdownButton<FlashMode>(value:flash,items:[for(final f in FlashMode.values) DropdownMenuItem(value:f,child:Text('Flash ${f.name}'))],
             onChanged: busy ? null : (v)=>perform((c) async {HapticFeedback.selectionClick();await c.setFlashMode(v!);if(mounted)setState(()=>flash=v);})),
+          IconButton(tooltip:'Pivot experimental · portret · foto la 5°',icon:const Icon(Icons.screen_rotation),onPressed:busy || recording ? null : pivot),
           IconButton(tooltip:'Foto',icon:const Icon(Icons.camera_alt),onPressed:busy || recording?null:()=>capture(false)),
           IconButton(tooltip:recording?'Stop':'Video',icon:Icon(recording?Icons.stop:Icons.videocam),onPressed:busy?null:()=>capture(true)),
         ])
