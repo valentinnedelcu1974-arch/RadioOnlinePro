@@ -5,7 +5,7 @@ workflows:
     max_build_duration: 45
     environment:
       flutter: stable
-      xcode: latest
+      xcode: 26.2
       cocoapods: default
     scripts:
       - name: Generate native iOS project
@@ -33,7 +33,7 @@ workflows:
       app_store_connect: XStarCadAppStore
     environment:
       flutter: stable
-      xcode: latest
+      xcode: 26.2
       cocoapods: default
       ios_signing:
         provisioning_profiles:
