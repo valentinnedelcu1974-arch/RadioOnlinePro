@@ -1,7 +1,7 @@
 name: Glow43 validation
 on:
   push:
-    branches: [main, feature/glow43-photo-creator]
+    branches: [main, feature/glow43-photo-creator, glaw-pro-camera-testflight]
   workflow_dispatch:
 permissions:
   contents: read
