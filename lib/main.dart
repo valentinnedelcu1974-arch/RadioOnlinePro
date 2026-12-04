@@ -1,3 +1,4 @@
+import 'pro_camera.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
@@ -51,7 +52,10 @@ class _EditorPageState extends State<EditorPage> {
   void toast(String value) {if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));}
   Future<void> pick(ImageSource source) async {
     try {
-      final selected=await picker.pickImage(source:source,maxWidth:1600,maxHeight:1600,imageQuality:85);
+      final path = source == ImageSource.camera
+          ? await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const ProCamera()))
+          : (await picker.pickImage(source:source,maxWidth:1600,maxHeight:1600,imageQuality:85))?.path;
+      final selected = path == null ? null : File(path);
       if(selected==null || !mounted) return;
       final file=File(selected.path);
       // Decode before replacing the current image, so corrupt/unsupported files do not crash the editor.

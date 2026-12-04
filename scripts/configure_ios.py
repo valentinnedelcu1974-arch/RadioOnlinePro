@@ -2,7 +2,7 @@ from pathlib import Path
 import plistlib,re
 p=Path('ios/Runner/Info.plist')
 with p.open('rb') as f: data=plistlib.load(f)
-data.update(CFBundleDisplayName='Glaw Photo Creator X',NSCameraUsageDescription='Take a photo to edit in Glaw Photo Creator X.',NSPhotoLibraryUsageDescription='Choose a photo to edit in Glaw Photo Creator X.',NSPhotoLibraryAddUsageDescription='Save your exported photo to Photos.',ITSAppUsesNonExemptEncryption=False)
+data.update(NSMicrophoneUsageDescription='Record sound with your Glaw videos.',CFBundleDisplayName='Glaw Photo Creator X',NSCameraUsageDescription='Take a photo to edit in Glaw Photo Creator X.',NSPhotoLibraryUsageDescription='Choose a photo to edit in Glaw Photo Creator X.',NSPhotoLibraryAddUsageDescription='Save your exported photo to Photos.',ITSAppUsesNonExemptEncryption=False)
 with p.open('wb') as f: plistlib.dump(data,f)
 p=Path('ios/Runner.xcodeproj/project.pbxproj');s=p.read_text()
 s=re.sub(r'PRODUCT_BUNDLE_IDENTIFIER = [^;]+;', 'PRODUCT_BUNDLE_IDENTIFIER = com.radioonlinepro.player;',s)
