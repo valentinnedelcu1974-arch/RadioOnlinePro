@@ -1,3 +1,4 @@
+import StoreKit
 import AudioToolbox
 import CoreHaptics
 import AVFoundation
@@ -9,14 +10,63 @@ import CoreVideo
 
 // Local-only Vision processing. Results and face landmarks are never uploaded or persisted.
 final class GlawPortraitPlugin: NSObject, FlutterPlugin {
+  private let premiumIDs: Set<String> = ["com.radioonlinepro.player.glow43.pro.monthly", "com.radioonlinepro.player.glow43.pro.annual"]
+  private var transactionTask: Task<Void, Never>?
   private var engine: CHHapticEngine?
   private var pulsePlayer: CHHapticPatternPlayer?
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "glaw/portrait", binaryMessenger: registrar.messenger())
-    registrar.addMethodCallDelegate(GlawPortraitPlugin(), channel: channel)
+    let plugin = GlawPortraitPlugin()
+    registrar.addMethodCallDelegate(plugin, channel: channel)
+    plugin.transactionTask = Task { [weak plugin] in
+      for await update in StoreKit.Transaction.updates {
+        guard let plugin = plugin else { return }
+        if case .verified(let transaction) = update, plugin.premiumIDs.contains(transaction.productID) {
+          await transaction.finish()
+        }
+      }
+    }
   }
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if ["premiumProducts", "premiumStatus", "premiumBuy", "premiumRestore"].contains(call.method) {
+      Task { @MainActor in
+        do {
+          if call.method == "premiumProducts" {
+            let products = try await Product.products(for: premiumIDs)
+            result(products.map { ["id": $0.id, "price": $0.displayPrice] })
+            return
+          }
+          if call.method == "premiumRestore" { try await AppStore.sync() }
+          if call.method == "premiumBuy" {
+            guard let id = call.arguments as? String, premiumIDs.contains(id),
+              let product = try await Product.products(for: [id]).first else {
+              result(FlutterError(code: "PRODUCT", message: "Product unavailable", details: nil)); return
+            }
+            switch try await product.purchase() {
+            case .success(let verification):
+              guard case .verified(let transaction) = verification,
+                    premiumIDs.contains(transaction.productID) else {
+                result(FlutterError(code: "VERIFY", message: "Unable to verify purchase", details: nil)); return
+              }
+              await transaction.finish()
+            case .pending, .userCancelled: break
+            @unknown default: break
+            }
+          }
+          var active = false
+          for await verification in StoreKit.Transaction.currentEntitlements {
+            if case .verified(let transaction) = verification,
+               premiumIDs.contains(transaction.productID), transaction.revocationDate == nil,
+               !transaction.isUpgraded { active = true }
+          }
+          result(active)
+        } catch {
+          result(FlutterError(code: "STOREKIT", message: "Store temporarily unavailable", details: nil))
+        }
+      }
+      return
+    }
     if call.method == "cameraClick" {
       AudioServicesPlaySystemSound(1108)
       result(nil)
