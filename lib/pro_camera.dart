@@ -18,7 +18,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   bool toolsOpen = false, grid = true, sound = true;
   Future<void> shutterSound() async { if (sound) await const MethodChannel('glaw/portrait').invokeMethod<void>('cameraClick'); }
   String tr(String ro, String en) => english ? en : ro;
-  String rhythmLabel(String value) => english ? (const {'Continuu':'Continuous','Șoc dublu':'Double impact','Rafală':'Burst','Bătăi de inimă':'Heartbeat'}[value] ?? value) : value;
+  String rhythmLabel(String value) => english ? (const {'Continuu':'Continuous','Șoc dublu':'Double impact','Rafală':'Burst','Bătăi de inimă':'Heartbeat','Șoc triplu':'Triple impact','Alternant':'Alternating','Accelerat':'Accelerating','Staccato':'Staccato'}[value] ?? value) : value;
   CameraController? camera;
   double zoom = 1, minZoom = 1, maxZoom = 1, ev = 0, minEv = 0, maxEv = 0;
   bool busy = false, recording = false;
@@ -278,15 +278,16 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
           }),child: Stack(fit: StackFit.expand,children: [CameraPreview(c), if(grid) const IgnorePointer(child: CustomPaint(painter: CameraGrid())), if(countdown > 0) Center(child: Text('$countdown',style: const TextStyle(fontSize:64,color:Colors.white)))])))))),
         Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [IconButton(icon: Icon(grid ? Icons.grid_on : Icons.grid_off), onPressed: () => setState(() => grid = !grid)), IconButton(icon: Icon(sound ? Icons.volume_up : Icons.volume_off), onPressed: () => setState(() => sound = !sound)), FilledButton.tonalIcon(icon: Icon(toolsOpen ? Icons.expand_more : Icons.tune), label: Text(tr('Reglaje','Controls')), onPressed: () { HapticFeedback.selectionClick(); setState(() => toolsOpen = !toolsOpen); })]),
         if (toolsOpen) Flexible(child: SingleChildScrollView(child: Column(children: [Wrap(alignment: WrapAlignment.center, spacing: 12, children: [DropdownButton<int>(value: pulseLevel,
-          items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200,1500,2000,2500,3000,3500,4000,4500,5000, for (int level = 5500; level <= 10000; level += 500) level])
+          items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200,1500,2000,2500,3000,3500,4000,4500,5000, for (int level = 5500; level <= 20000; level += 500) level])
             DropdownMenuItem(value: level, child: Text(tr('Profil vibrație · $level%','Vibration profile · $level%')))],
           onChanged: busy ? null : (level) { if (level != null) setState(() => pulseLevel = level); }),
-          DropdownButton<String>(value: rhythm, items: [for (final name in ['Continuu', 'Șoc dublu', 'Rafală', 'Bătăi de inimă']) DropdownMenuItem(value: name, child: Text(tr('Ritm · $name','Rhythm · ${rhythmLabel(name)}')))], onChanged: busy ? null : (name) { if (name != null) setState(() => rhythm = name); }),
+          DropdownButton<String>(value: rhythm, items: [for (final name in ['Continuu', 'Șoc dublu', 'Rafală', 'Bătăi de inimă', 'Șoc triplu', 'Alternant', 'Accelerat', 'Staccato']) DropdownMenuItem(value: name, child: Text(tr('Ritm · $name','Rhythm · ${rhythmLabel(name)}')))], onChanged: busy ? null : (name) { if (name != null) setState(() => rhythm = name); }),
           DropdownButton<int>(value: scanAngle, items: [for (final angle in [90,180,270,360]) DropdownMenuItem(value: angle, child: Text('$angle°'))], onChanged: busy || recording ? null : (angle) { if (angle != null) setState(() => scanAngle = angle); }),
           DropdownButton<bool>(value: autoVideo, items: [DropdownMenuItem(value: false, child: Text(tr('Foto auto','Auto photo'))), DropdownMenuItem(value: true, child: Text(tr('Video auto','Auto video')))], onChanged: busy || recording ? null : (value) { if (value != null) setState(() => autoVideo = value); }),
           DropdownButton<int>(value: scanSeconds, items: [for (final seconds in [10, 15, 20, 30, 60]) DropdownMenuItem(value: seconds, child: Text(tr('Căutare · $seconds s','Scan · $seconds s')))], onChanged: busy ? null : (seconds) { if (seconds != null) setState(() => scanSeconds = seconds); }),
         ]),
         Text(tr('Calitate maximă disponibilă','Maximum available quality')),
+        Text(tr('Peste 100%: durata și ritmul impulsurilor.','Above 100%: pulse duration and rhythm.'), textAlign: TextAlign.center),
         if (followStatus.isNotEmpty) Text(followStatus, textAlign: TextAlign.center),
         TextButton.icon(icon: Icon(following ? Icons.stop_circle : Icons.person_search),
           label: Text(following ? tr('Oprește urmărirea','Stop tracking') : (autoVideo ? tr('Persoană sau mișcare · video automat','Person or motion · auto video') : tr('Persoană sau mișcare · foto automat','Person or motion · auto photo'))),
