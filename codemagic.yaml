@@ -97,3 +97,27 @@ workflows:
           app-store-connect beta-groups add-build "$BUILD_ID" --beta-group "Glaw Photo Creator X - Owner Testing"
           app-store-connect builds beta-details "$BUILD_ID" --json
           echo "Glaw 1017 assigned using Apple API to Glaw Photo Creator X - Owner Testing."
+
+  glaw-premium-validation:
+    name: Glaw Premium 1030 validation (no upload)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      flutter: stable
+      xcode: 26.2
+      cocoapods: default
+    scripts:
+      - name: Generate project and validate
+        script: |
+          set -eu
+          flutter create --empty --platforms=ios --project-name glowup --org com.radioonlinepro --no-pub .
+          python3 scripts/configure_ios.py
+          flutter pub get
+          dart run flutter_launcher_icons
+          flutter analyze --no-fatal-infos
+          flutter test
+          node --test worker/test.js
+      - name: Compile Premium simulator
+        script: flutter build ios --simulator --debug --dart-define=GLAW_PREMIUM=true
+    artifacts:
+      - build/ios/iphonesimulator/*.app
