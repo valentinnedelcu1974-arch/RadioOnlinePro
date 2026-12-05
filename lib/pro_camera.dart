@@ -108,38 +108,6 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     }
   });
 
-  Future<void> pivot() async {
-    bool turned = false;
-    await perform((c) async {
-      final clock = Stopwatch()..start();
-      var previous = 0;
-      var angle = 0.0;
-      var unsafeTilt = false;
-      final sensor = gyroscopeEventStream(samplingPeriod: const Duration(milliseconds: 20)).listen((event) {
-        final now = clock.elapsedMicroseconds;
-        final dt = (now - previous) / 1000000;
-        if (previous > 0 && dt < 0.12) angle += event.y * dt;
-        previous = now;
-        if (event.x.abs() > 0.7 || event.z.abs() > 0.7) unsafeTilt = true;
-      }, onError: (Object _) { unsafeTilt = true; });
-      try {
-        for (var i = 0; i < 12 && angle.abs() < 0.09; i++) {
-          if (!mounted || c != camera || unsafeTilt) return;
-          await HapticFeedback.heavyImpact();
-          await Future<void>.delayed(const Duration(milliseconds: 125));
-        }
-        turned = !unsafeTilt && angle.abs() >= 0.09;
-        if (mounted && c == camera && !turned) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Rotație insuficientă. Captura automată a fost oprită.')));
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 350));
-        turned = turned && !unsafeTilt && mounted && c == camera;
-      } finally { await sensor.cancel(); }
-    });
-    if (turned && mounted) await capture(false);
-  }
-
-
   bool following = false;
   String followStatus = '';
   int followSession = 0;
@@ -153,10 +121,10 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     setState(() { following = true; followStatus = 'Așază telefonul vertical pe o suprafață plană, departe de margine.'; });
     final clock = Stopwatch()..start();
     var upright = false, tipping = false;
-    var yaw = 0.0, lastGyro = 0, lastGravity = 0;
+    var lastGyro = 0, lastGravity = 0;
     double travel = 0;
     int? searchStart;
-    double searchOrigin = 0;
+
     var rotationSpeed = 0.0;
     final gravity = accelerometerEventStream(samplingPeriod: const Duration(milliseconds: 60)).listen((e) {
       lastGravity = clock.elapsedMilliseconds;
@@ -165,7 +133,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     final gyro = gyroscopeEventStream(samplingPeriod: const Duration(milliseconds: 30)).listen((e) {
       final now = clock.elapsedMicroseconds;
       final dt = (now-lastGyro)/1000000;
-      if (lastGyro != 0 && dt < .2) { yaw += e.y * dt; travel += (e.y * dt).abs(); }
+      if (lastGyro != 0 && dt < .2) { travel += (e.y * dt).abs(); }
       lastGyro = now;
       rotationSpeed = e.y.abs();
       if (e.x.abs() > .85 || e.z.abs() > .85) tipping = true;
@@ -178,18 +146,20 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     String endMessage = 'Urmărire oprită.';
     try {
       await stream();
-      Offset? target;
-      var centered = 0, pulses = 0, missed = 0, saved = 0, lastShot = -5000;
-      double? firstYaw, previousError;
-      while (active() && clock.elapsed.inSeconds < 60 && saved < 10) {
+      Uint8List? previousFrame;
+      int motionFrames = 0;
+      bool withinLimit() => searchStart == null ||
+          (clock.elapsedMilliseconds - searchStart! < 10000 && travel < 2 * math.pi);
+      while (active() && clock.elapsed.inSeconds < 60 && withinLimit()) {
         if (tipping) { endMessage = 'Urmărire oprită la mișcarea telefonului.'; break; }
         if (!upright || lastGyro == 0 || clock.elapsedMilliseconds-lastGravity > 500 ||
             clock.elapsedMicroseconds-lastGyro > 500000) {
-          if (pulses > 0) { endMessage = 'Poziția verticală s-a schimbat.'; break; }
+          if (searchStart != null) { endMessage = 'Poziția verticală s-a schimbat.'; break; }
           status('Așază telefonul vertical, în portret.');
           await Future<void>.delayed(const Duration(milliseconds: 180));
           continue;
         }
+        if (searchStart == null) { searchStart = clock.elapsedMilliseconds; travel = 0; }
         pending = Completer<CameraImage>();
         final frame = await pending.future.timeout(const Duration(seconds: 2));
         pending = null;
@@ -212,59 +182,40 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
         final boxes = await const MethodChannel('glaw/portrait').invokeListMethod<dynamic>(
           'locatePeople', {'gray':gray, 'width':width, 'height':height});
         if (!active() || tipping || !upright) continue;
-        final previous = target;
-        Offset? best;
-        var score = double.infinity;
-        for (final box in boxes ?? const []) {
-          final point = Offset((box[0] as num).toDouble(), (box[1] as num).toDouble());
-          final cost = previous == null ? -(box[2] as num).toDouble() : (point-previous).distance;
-          if (cost < score && (previous == null || cost < .32)) { best = point; score = cost; }
-        }
-        if (best == null) {
-          centered = 0;
-          if (searchStart == null) { searchStart = clock.elapsedMilliseconds; searchOrigin = travel; }
-          if (clock.elapsedMilliseconds - searchStart >= 10000 || travel-searchOrigin >= 2*math.pi) {
-            endMessage = 'Căutare terminată · 10 secunde sau o rotație completă.'; break;
+        if (!withinLimit()) break;
+        int changed = 0, sampled = 0;
+        final prior = previousFrame;
+        if (prior != null && prior.length == gray.length && rotationSpeed < .08) {
+          for (int i = 0; i < gray.length; i += 13) {
+            sampled++;
+            if ((gray[i] - prior[i]).abs() > 32) changed++;
           }
-          if (++missed >= 8) { target = null; firstYaw = null; previousError = null; pulses = 0; }
-          status('Caut persoana · până la 10 s sau 360°');
-          await HapticFeedback.heavyImpact();
-        } else {
-          searchStart = null;
-          target = best;
-          missed = 0;
-          final offset = (best.dx-.5).abs();
-          if (offset > .14) {
-            centered = 0;
-            if ((pulses >= 4 && firstYaw != null && (yaw-firstYaw).abs() < .018) ||
-                (previousError != null && offset > previousError+.10) || pulses >= 12) {
-              endMessage = 'Vibrațiile nu centrează persoana pe această suprafață.';
-              break;
-            }
-            firstYaw ??= yaw;
-            previousError ??= offset;
-            status('Persoană detectată · încerc rotația prin vibrații.');
-            await HapticFeedback.heavyImpact();
-            pulses++;
+        }
+        previousFrame = gray;
+        final fraction = sampled == 0 ? 0.0 : changed / sampled;
+        motionFrames = fraction > .015 && fraction < .40 ? motionFrames + 1 : 0;
+        if ((boxes?.isNotEmpty ?? false) || motionFrames >= 2) {
+          status('Subiect detectat · declanșare');
+          await Future<void>.delayed(const Duration(milliseconds: 220));
+          if (!active() || tipping || !upright) break;
+          await c.stopImageStream();
+          if (!active() || tipping || !upright) break;
+          final photo = await c.takePicture();
+          await Gal.putImage(photo.path);
+          endMessage = 'Fotografie salvată în Poze.';
+          break;
+        }
+        status('Căutare · maximum 10 s sau 360°');
+        for (var pulse = 0; pulse < 3 && active() && upright && !tipping && withinLimit(); pulse++) {
+          if ((clock.elapsedMilliseconds - searchStart) ~/ 800 % 2 == 0) {
+            await HapticFeedback.mediumImpact();
           } else {
-            pulses = 0; firstYaw = null; previousError = null;
-            centered = rotationSpeed < .12 ? centered+1 : 0;
-            status('Persoană în cadru · fotografii salvate: $saved');
-            if (centered >= 3 && clock.elapsedMilliseconds-lastShot >= 5000) {
-              await c.stopImageStream();
-              if (!active() || tipping || !upright) break;
-              final photo = await c.takePicture();
-              await Gal.putImage(photo.path);
-              saved++;
-              centered = 0; lastShot = clock.elapsedMilliseconds;
-              if (!active() || saved >= 10) break;
-              await stream();
-            }
+            await HapticFeedback.heavyImpact();
           }
+          await Future<void>.delayed(const Duration(milliseconds: 55));
         }
-        await Future<void>.delayed(const Duration(milliseconds: 200));
       }
-      if (saved > 0) endMessage += ' Fotografii salvate: $saved.';
+      if (!withinLimit() && endMessage == 'Urmărire oprită.') endMessage = 'Căutare încheiată · limita atinsă.';
     } finally {
       pending = null;
       await gravity.cancel();
@@ -301,7 +252,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
           }),child: Stack(fit: StackFit.expand,children: [CameraPreview(c),if(countdown > 0) Center(child: Text('$countdown',style: const TextStyle(fontSize:64,color:Colors.white)))])))))),
         if (followStatus.isNotEmpty) Text(followStatus, textAlign: TextAlign.center),
         TextButton.icon(icon: Icon(following ? Icons.stop_circle : Icons.person_search),
-          label: Text(following ? 'Oprește urmărirea' : 'Urmărește persoana · foto automat'),
+          label: Text(following ? 'Oprește urmărirea' : 'Persoană sau mișcare · foto automat'),
           onPressed: following ? () { followSession++; } : (busy || recording ? null : followPerson)),
         dial('Zoom ×',zoom,minZoom,maxZoom,(v)=>zoom=v,(c,v)=>c.setZoomLevel(v)),
         dial('EV',ev,minEv,maxEv,(v)=>ev=v,(c,v) async { final actual=await c.setExposureOffset(v); if(mounted) setState(()=>ev=actual); }),
@@ -316,7 +267,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
             onChanged: busy || recording ? null : (v){HapticFeedback.selectionClick(); setState(()=>delay=v!);}),
           DropdownButton<FlashMode>(value:flash,items:[for(final f in FlashMode.values) DropdownMenuItem(value:f,child:Text('Flash ${f.name}'))],
             onChanged: busy ? null : (v)=>perform((c) async {HapticFeedback.selectionClick();await c.setFlashMode(v!);if(mounted)setState(()=>flash=v);})),
-          IconButton(tooltip:'Pivot experimental · portret · foto la 5°',icon:const Icon(Icons.screen_rotation),onPressed:busy || recording ? null : pivot),
+          IconButton(tooltip:'Căutare prin vibrație · foto automat',icon:const Icon(Icons.screen_rotation),onPressed:busy || recording ? null : followPerson),
           IconButton(tooltip:'Foto',icon:const Icon(Icons.camera_alt),onPressed:busy || recording?null:()=>capture(false)),
           IconButton(tooltip:recording?'Stop':'Video',icon:Icon(recording?Icons.stop:Icons.videocam),onPressed:busy?null:()=>capture(true)),
         ])
