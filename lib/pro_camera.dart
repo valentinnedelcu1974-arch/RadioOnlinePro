@@ -115,6 +115,8 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   String rhythm = 'Continuu';
   int pulseLevel = 100;
   int scanSeconds = 20;
+  int scanAngle = 360;
+  bool autoVideo = false;
   bool following = false;
   String followStatus = '';
   int followSession = 0;
@@ -157,7 +159,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
       Uint8List? previousFrame;
       int motionFrames = 0;
       bool withinLimit() => searchStart == null ||
-          (clock.elapsedMilliseconds - searchStart < scanSeconds * 1000 && yaw.abs() < 2 * math.pi);
+          (clock.elapsedMilliseconds - searchStart < scanSeconds * 1000 && yaw.abs() < scanAngle * math.pi / 180);
       while (active() && (searchStart != null || clock.elapsed.inSeconds < 60) && withinLimit()) {
         if (tipping) { endMessage = tr('Urmărire oprită la mișcarea telefonului.','Tracking stopped because the phone moved.'); break; }
         if (!upright || lastGyro == 0 || clock.elapsedMilliseconds-lastGravity > 500 ||
@@ -204,17 +206,25 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
         motionFrames = fraction > .015 && fraction < .40 ? motionFrames + 1 : 0;
         if ((boxes?.isNotEmpty ?? false) || motionFrames >= 2) {
           await const MethodChannel('glaw/portrait').invokeMethod<void>('stopSearchPulse');
-          status(tr('Subiect detectat · declanșare','Subject detected · taking photo'));
+          status(autoVideo ? tr('Subiect detectat · filmare','Subject detected · recording') : tr('Subiect detectat · declanșare','Subject detected · taking photo'));
           await Future<void>.delayed(const Duration(milliseconds: 220));
           if (!active() || tipping || !upright) break;
           await c.stopImageStream();
           if (!active() || tipping || !upright) break;
-          final photo = await c.takePicture();
-          await Gal.putImage(photo.path);
-          endMessage = tr('Fotografie salvată în Poze.','Photo saved to Photos.');
+          if (autoVideo) {
+            await c.startVideoRecording();
+            if (mounted && camera == c) setState(() => recording = true);
+            endMessage = tr('Filmarea a început. Apasă Stop pentru salvare.','Recording started. Press Stop to save.');
+          } else {
+            final photo = await c.takePicture();
+            await Gal.putImage(photo.path);
+            endMessage = tr('Fotografie salvată în Poze.','Photo saved to Photos.');
+          }
           break;
         }
-        status(tr('Căutare · maximum $scanSeconds s sau 360°','Scanning · up to $scanSeconds s or 360°'));
+        status(tr('Căutare · maximum $scanSeconds s sau $scanAngle°','Scanning · up to $scanSeconds s or $scanAngle°'));
+        final degrees = (yaw * 180 / math.pi).round();
+        status(tr('Căutare · $degrees° / $scanAngle°','Scanning · $degrees° / $scanAngle°'));
         // Reserve the entire burst before the deadline.
         if (clock.elapsedMilliseconds >= nextPulseMs && scanSeconds * 1000 - (clock.elapsedMilliseconds - searchStart) >= (35 + pulseLevel / 4).ceil() + 5) {
           await const MethodChannel('glaw/portrait').invokeMethod<void>('searchPulse', {'level': pulseLevel, 'rhythm': rhythm});
@@ -259,15 +269,18 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
             if (active.value.exposurePointSupported) await active.setExposurePoint(point);
           }),child: Stack(fit: StackFit.expand,children: [CameraPreview(c),if(countdown > 0) Center(child: Text('$countdown',style: const TextStyle(fontSize:64,color:Colors.white)))])))))),
         Wrap(alignment: WrapAlignment.center, spacing: 12, children: [DropdownButton<int>(value: pulseLevel,
-          items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200,1500,2000,2500,3000,3500,4000,4500,5000])
+          items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200,1500,2000,2500,3000,3500,4000,4500,5000, for (int level = 5500; level <= 10000; level += 500) level])
             DropdownMenuItem(value: level, child: Text(tr('Profil vibrație · $level%','Vibration profile · $level%')))],
           onChanged: busy ? null : (level) { if (level != null) setState(() => pulseLevel = level); }),
           DropdownButton<String>(value: rhythm, items: [for (final name in ['Continuu', 'Șoc dublu', 'Rafală', 'Bătăi de inimă']) DropdownMenuItem(value: name, child: Text(tr('Ritm · $name','Rhythm · ${rhythmLabel(name)}')))], onChanged: busy ? null : (name) { if (name != null) setState(() => rhythm = name); }),
+          DropdownButton<int>(value: scanAngle, items: [for (final angle in [90,180,270,360]) DropdownMenuItem(value: angle, child: Text('$angle°'))], onChanged: busy || recording ? null : (angle) { if (angle != null) setState(() => scanAngle = angle); }),
+          DropdownButton<bool>(value: autoVideo, items: [DropdownMenuItem(value: false, child: Text(tr('Foto auto','Auto photo'))), DropdownMenuItem(value: true, child: Text(tr('Video auto','Auto video')))], onChanged: busy || recording ? null : (value) { if (value != null) setState(() => autoVideo = value); }),
           DropdownButton<int>(value: scanSeconds, items: [for (final seconds in [10, 15, 20, 30, 60]) DropdownMenuItem(value: seconds, child: Text(tr('Căutare · $seconds s','Scan · $seconds s')))], onChanged: busy ? null : (seconds) { if (seconds != null) setState(() => scanSeconds = seconds); }),
         ]),
+        Text(tr('Calitate maximă disponibilă','Maximum available quality')),
         if (followStatus.isNotEmpty) Text(followStatus, textAlign: TextAlign.center),
         TextButton.icon(icon: Icon(following ? Icons.stop_circle : Icons.person_search),
-          label: Text(following ? tr('Oprește urmărirea','Stop tracking') : tr('Persoană sau mișcare · foto automat','Person or motion · auto photo')),
+          label: Text(following ? tr('Oprește urmărirea','Stop tracking') : (autoVideo ? tr('Persoană sau mișcare · video automat','Person or motion · auto video') : tr('Persoană sau mișcare · foto automat','Person or motion · auto photo'))),
           onPressed: following ? () { followSession++; } : (busy || recording ? null : followPerson)),
         dial('Zoom ×',zoom,minZoom,maxZoom,(v)=>zoom=v,(c,v)=>c.setZoomLevel(v)),
         dial('EV',ev,minEv,maxEv,(v)=>ev=v,(c,v) async { final actual=await c.setExposureOffset(v); if(mounted) setState(()=>ev=actual); }),
