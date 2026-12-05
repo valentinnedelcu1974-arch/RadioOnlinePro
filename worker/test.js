@@ -34,3 +34,20 @@ test('failure refunds customer allowance exactly once but not provider budget',a
 test('unknown endpoints cannot trigger generation',async()=>{
  const r=await worker.fetch(new Request('https://test/'),{});assert.equal(r.status,404);
 });
+
+test('unconfigured owner login fails closed',async()=>{
+ const r=await worker.fetch(new Request('https://test/owner/login',{method:'POST',body:'{}'}),{});
+ assert.equal(r.status,503);
+});
+test('owner login verifies credentials and limits repeated attempts',async()=>{
+ const l=ledger(),salt=crypto.getRandomValues(new Uint8Array(16));
+ const password='test-only-credential-not-for-production';
+ const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
+ const hash=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:100000},key,256);
+ const env={OWNER_USERNAME:'test-owner',OWNER_PASSWORD_HASH:hex(new Uint8Array(hash)),OWNER_PASSWORD_SALT:hex(salt),QUOTA:{idFromName:()=>1,get:()=>({fetch:(url,opts)=>l.fetch(new Request(url,opts))})}};
+ const login=(username,pw)=>worker.fetch(new Request('https://test/owner/login',{method:'POST',headers:{'CF-Connecting-IP':'192.0.2.1'},body:JSON.stringify({username,password:pw})}),env);
+ const success=await login('test-owner',password);assert.equal(success.status,200);assert.equal((await success.json()).owner,true);
+ for(let i=0;i<4;i++)assert.equal((await login('test-owner','invalid-test-only-credential')).status,401);
+ assert.equal((await login('test-owner',password)).status,429);
+});
