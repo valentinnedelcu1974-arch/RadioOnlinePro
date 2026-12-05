@@ -1,3 +1,4 @@
+import AudioToolbox
 import CoreHaptics
 import AVFoundation
 import Flutter
@@ -16,6 +17,11 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
     registrar.addMethodCallDelegate(GlawPortraitPlugin(), channel: channel)
   }
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "cameraClick" {
+      AudioServicesPlaySystemSound(1108)
+      result(nil)
+      return
+    }
     if call.method == "stopSearchPulse" {
       try? pulsePlayer?.stop(atTime: CHHapticTimeImmediate)
       result(nil)
