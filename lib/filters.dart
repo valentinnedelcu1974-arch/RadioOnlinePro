@@ -25,6 +25,12 @@ const looks = <PhotoLook>[
   PhotoLook('Soft Portrait', [.95,.1,.04,0,14, .04,.96,.04,0,10, .03,.05,.96,0,10, 0,0,0,1,0]),
   PhotoLook('Sepia', [.393,.769,.189,0,0, .349,.686,.168,0,0, .272,.534,.131,0,0, 0,0,0,1,0]),
   PhotoLook('Candy Pop', [1.35,-.1,0,0,5, -.1,1.25,0,0,5, 0,-.1,1.35,0,10, 0,0,0,1,0]),
+  PhotoLook('Cinema Teal', [1.12,.10,0,0,-12, 0,1.08,.08,0,-5, 0,.22,.85,0,8, 0,0,0,1,0]),
+  PhotoLook('Amber Roll', [1.12,.1,0,0,8, .03,.98,0,0,8, 0,.04,.78,0,4, 0,0,0,1,0]),
+  PhotoLook('Faded Mono', [.24,.49,.09,0,24, .24,.49,.09,0,24, .24,.49,.09,0,24, 0,0,0,1,0]),
+  PhotoLook('Silver Contrast', [.35,.72,.13,0,-25, .35,.72,.13,0,-25, .35,.72,.13,0,-25, 0,0,0,1,0]),
+  PhotoLook('Film Negative', [-1,0,0,0,255, 0,-1,0,0,255, 0,0,-1,0,255, 0,0,0,1,0]),
+  PhotoLook('Honey Light', [1.14,.08,0,0,12, .02,1.03,0,0,10, 0,0,.82,0,7, 0,0,0,1,0]),
 ];
 List<double> blendedMatrix(int index, double intensity) {
   final m = looks[index.clamp(0, looks.length - 1)].matrix;
