@@ -124,7 +124,8 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     final clock = Stopwatch()..start();
     var upright = false, tipping = false;
     var lastGyro = 0, lastGravity = 0;
-    double travel = 0;
+    double yaw = 0;
+    int nextPulseMs = 0;
     int? searchStart;
 
     var rotationSpeed = 0.0;
@@ -135,7 +136,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     final gyro = gyroscopeEventStream(samplingPeriod: const Duration(milliseconds: 30)).listen((e) {
       final now = clock.elapsedMicroseconds;
       final dt = (now-lastGyro)/1000000;
-      if (lastGyro != 0 && dt < .2) { travel += (e.y * dt).abs(); }
+      if (lastGyro != 0 && dt < .2) { yaw += e.y * dt; }
       lastGyro = now;
       rotationSpeed = e.y.abs();
       if (e.x.abs() > .85 || e.z.abs() > .85) tipping = true;
@@ -151,8 +152,8 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
       Uint8List? previousFrame;
       int motionFrames = 0;
       bool withinLimit() => searchStart == null ||
-          (clock.elapsedMilliseconds - searchStart < scanSeconds * 1000 && travel < 2 * math.pi);
-      while (active() && clock.elapsed.inSeconds < 60 && withinLimit()) {
+          (clock.elapsedMilliseconds - searchStart < scanSeconds * 1000 && yaw.abs() < 2 * math.pi);
+      while (active() && (searchStart != null || clock.elapsed.inSeconds < 60) && withinLimit()) {
         if (tipping) { endMessage = 'Urmărire oprită la mișcarea telefonului.'; break; }
         if (!upright || lastGyro == 0 || clock.elapsedMilliseconds-lastGravity > 500 ||
             clock.elapsedMicroseconds-lastGyro > 500000) {
@@ -161,7 +162,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
           await Future<void>.delayed(const Duration(milliseconds: 180));
           continue;
         }
-        if (searchStart == null) { searchStart = clock.elapsedMilliseconds; travel = 0; }
+        if (searchStart == null) { searchStart = clock.elapsedMilliseconds; yaw = 0; }
         pending = Completer<CameraImage>();
         final frame = await pending.future.timeout(const Duration(seconds: 2));
         pending = null;
@@ -210,10 +211,11 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
         }
         status('Căutare · maximum $scanSeconds s sau 360°');
         // Reserve the entire burst before the deadline.
-        if (scanSeconds * 1000 - (clock.elapsedMilliseconds - searchStart) >= (35 + pulseLevel / 4).ceil() + 5) {
+        if (clock.elapsedMilliseconds >= nextPulseMs && scanSeconds * 1000 - (clock.elapsedMilliseconds - searchStart) >= (35 + pulseLevel / 4).ceil() + 5) {
           await const MethodChannel('glaw/portrait').invokeMethod<void>('searchPulse', pulseLevel);
+          nextPulseMs = clock.elapsedMilliseconds + (pulseLevel <= 500 ? 260 - pulseLevel ~/ 6 : (35 + pulseLevel / 4).ceil() + 12);
         }
-        await Future<void>.delayed(Duration(milliseconds: pulseLevel <= 500 ? 260 - pulseLevel ~/ 6 : (35 + pulseLevel / 4).ceil() + 12));
+        await Future<void>.delayed(const Duration(milliseconds: 45));
       }
       if (!withinLimit() && endMessage == 'Urmărire oprită.') endMessage = 'Căutare încheiată · limita atinsă.';
     } finally {
@@ -252,10 +254,10 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
             if (active.value.exposurePointSupported) await active.setExposurePoint(point);
           }),child: Stack(fit: StackFit.expand,children: [CameraPreview(c),if(countdown > 0) Center(child: Text('$countdown',style: const TextStyle(fontSize:64,color:Colors.white)))])))))),
         Wrap(alignment: WrapAlignment.center, spacing: 12, children: [DropdownButton<int>(value: pulseLevel,
-          items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200])
+          items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200,1500,2000,2500,3000])
             DropdownMenuItem(value: level, child: Text('Profil vibrație · $level%'))],
           onChanged: busy ? null : (level) { if (level != null) setState(() => pulseLevel = level); }),
-          DropdownButton<int>(value: scanSeconds, items: [for (final seconds in [10, 20]) DropdownMenuItem(value: seconds, child: Text('Căutare · $seconds s'))], onChanged: busy ? null : (seconds) { if (seconds != null) setState(() => scanSeconds = seconds); }),
+          DropdownButton<int>(value: scanSeconds, items: [for (final seconds in [10, 15, 20, 30, 60]) DropdownMenuItem(value: seconds, child: Text('Căutare · $seconds s'))], onChanged: busy ? null : (seconds) { if (seconds != null) setState(() => scanSeconds = seconds); }),
         ]),
         if (followStatus.isNotEmpty) Text(followStatus, textAlign: TextAlign.center),
         TextButton.icon(icon: Icon(following ? Icons.stop_circle : Icons.person_search),
