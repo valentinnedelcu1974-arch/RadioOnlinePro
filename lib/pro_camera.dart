@@ -149,7 +149,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
       Uint8List? previousFrame;
       int motionFrames = 0;
       bool withinLimit() => searchStart == null ||
-          (clock.elapsedMilliseconds - searchStart! < 10000 && travel < 2 * math.pi);
+          (clock.elapsedMilliseconds - searchStart < 10000 && travel < 2 * math.pi);
       while (active() && clock.elapsed.inSeconds < 60 && withinLimit()) {
         if (tipping) { endMessage = 'Urmărire oprită la mișcarea telefonului.'; break; }
         if (!upright || lastGyro == 0 || clock.elapsedMilliseconds-lastGravity > 500 ||
