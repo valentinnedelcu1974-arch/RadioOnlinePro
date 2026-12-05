@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'config.dart';
+import 'premium.dart';
 Future<bool> isOnboarded() async => (await SharedPreferences.getInstance()).getBool('glow43.onboarded')??false;
 class OnboardingPage extends StatelessWidget {
  final void Function(BuildContext) onDone;
@@ -14,7 +15,7 @@ class OnboardingPage extends StatelessWidget {
    Text(tr('Choose a photo. Pick Creator, Small shop or Profile. Adjust a look, compare before/after and export in your chosen format.',
      'Alege o fotografie. Selectează Creator, Mic magazin sau Profil. Ajustează stilul, compară înainte/după și exportă în formatul ales.'),textAlign:TextAlign.center),
    const SizedBox(height:16),
-   Text(tr('Local filters and export are free and work without an account. Nothing is uploaded by the local tools.',
+   Text(premiumRelease ? tr('Your subscription unlocks local filters and export. Local tools never upload photos.', 'Abonamentul deblochează filtrele locale și exportul. Instrumentele locale nu încarcă fotografii.') : tr('Local filters and export are free and work without an account. Nothing is uploaded by the local tools.',
     'Filtrele locale și exportul sunt gratuite și funcționează fără cont. Instrumentele locale nu încarcă fotografii.'),textAlign:TextAlign.center),
    const SizedBox(height:28),
    FilledButton(onPressed:() async {final prefs=await SharedPreferences.getInstance();await prefs.setBool('glow43.onboarded',true);
