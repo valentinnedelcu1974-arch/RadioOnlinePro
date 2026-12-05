@@ -13,7 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import 'config.dart';
 import 'creative_effects.dart';
 
-const avatarThemes=['Modern','Comic','Cyberpunk','Space explorer','Moon princess','Neon city','Robot','Hologram','Pastel dream','Rose gold','Ocean','Solar'];
+const avatarThemes=['Modern','Comic','Cyberpunk','Space explorer','Moon princess','Neon city','Robot','Hologram','Pastel dream','Rose gold','Ocean','Solar','Retro Film','Candy','Arctic','Festival','Galaxy','Cherry Blossom'];
 const avatarExpressions=['Smile','Laugh','Love','Wink','Surprise','Cool'];
 const avatarPalette=[Color(0xFFFFD6B0),Color(0xFFE7AD83),Color(0xFFAE724F),Color(0xFF70452F),Color(0xFF35221E),Color(0xFFF5A1CF),Color(0xFF85E8EE),Color(0xFFB89BFF)];
 class AvatarStudio extends StatefulWidget {
@@ -30,6 +30,7 @@ class _AvatarStudioState extends State<AvatarStudio> {
   String photoEffect='comic';
   File? sourcePhoto;
   final random=math.Random();
+  @override void initState() { super.initState(); sourcePhoto = widget.initialPhoto; if (sourcePhoto != null) { emoji = true; busy = true; processPhoto().catchError((_) { message(tr('Effect failed.','Efectul a eșuat.')); }).whenComplete(() { if (mounted) setState(() => busy = false); }); } }
   void message(String text){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(text)));}
   void automatic(){setState((){seed=random.nextInt(1000000);theme=random.nextInt(avatarThemes.length);expression=random.nextInt(6);hair=random.nextInt(4);accessory=random.nextInt(4);skin=random.nextInt(8);hairColor=random.nextInt(8);});}
   Future<void> selectPhoto(ImageSource from) async {
