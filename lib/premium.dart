@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'config.dart';
 
 const premiumRelease = bool.fromEnvironment('GLAW_PREMIUM');
+const offlineOwner = bool.fromEnvironment('GLAW_OFFLINE_OWNER');
 const ownerEndpoint = String.fromEnvironment('GLAW_OWNER_AUTH_URL');
 const monthlyId = 'com.radioonlinepro.player.glow43.pro.monthly';
 const annualId = 'com.radioonlinepro.player.glow43.pro.annual';
@@ -72,7 +73,7 @@ class _PremiumGateState extends State<PremiumGate> with WidgetsBindingObserver {
   }
   Future<void> ownerLogin() async {
     final address = Uri.tryParse(ownerEndpoint);
-    if (address == null || address.scheme != 'https' || address.host.isEmpty || address.userInfo.isNotEmpty) {
+    if (!offlineOwner && (address == null || address.scheme != 'https' || address.host.isEmpty || address.userInfo.isNotEmpty)) {
       setState(() => message = tr('Owner sign-in is not configured.', 'Autentificarea administratorului nu este configurată.'));
       return;
     }
@@ -90,9 +91,18 @@ class _PremiumGateState extends State<PremiumGate> with WidgetsBindingObserver {
       if (credentials == null || !mounted) return;
       if (credentials.any((value) => value.isEmpty || value.length > 256)) return;
       setState(() { busy = true; message = null; });
+      if (offlineOwner) {
+        final active = await _store.invokeMethod<bool>('premiumOwnerUnlock', credentials) ?? false;
+        if (!active) await Future<void>.delayed(const Duration(seconds: 1));
+        if (mounted) setState(() {
+          ownerUntil = active ? DateTime.now().add(const Duration(hours: 8)) : null;
+          message = active ? null : tr('Owner sign-in failed.', 'Autentificarea a eșuat.');
+        });
+        return;
+      }
       final client = http.Client();
       try {
-        final request = http.Request('POST', address)..followRedirects = false
+        final request = http.Request('POST', address!)..followRedirects = false
           ..headers['Content-Type'] = 'application/json'
           ..body = jsonEncode({'username': credentials[0], 'password': credentials[1]});
         final response = await http.Response.fromStream(await client.send(request)).timeout(const Duration(seconds: 15));
