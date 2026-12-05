@@ -34,7 +34,7 @@ class Glow43App extends StatelessWidget {
     theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF1749BC),brightness:Brightness.light),scaffoldBackgroundColor:const Color(0xFFF9FAFF),useMaterial3:true),
     darkTheme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFFCF67FA),brightness:Brightness.dark),
       scaffoldBackgroundColor:Colors.black,useMaterial3:true),
-    home:premiumRelease ? _PremiumHome(onboarded:onboarded) : onboarded?const EditorPage():OnboardingPage(onDone:(ctx)=>Navigator.of(ctx).pushReplacement(
+    home:screenshotMode && Platform.environment['GLAW_SCREEN'] == 'avatar' ? const AvatarStudio() : screenshotMode && Platform.environment['GLAW_SCREEN'] == 'editor' ? const EditorPage() : premiumRelease ? _PremiumHome(onboarded:onboarded) : onboarded?const EditorPage():OnboardingPage(onDone:(ctx)=>Navigator.of(ctx).pushReplacement(
       MaterialPageRoute<void>(builder:(_)=>const EditorPage()))));
 }
 class _PremiumHome extends StatefulWidget {
