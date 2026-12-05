@@ -123,7 +123,7 @@ workflows:
       - build/ios/iphonesimulator/*.app
 
   glaw-premium-testflight:
-    name: Glaw Premium signed TestFlight (offline owner license)
+    name: Glaw App Store Premium - signed IPA and screenshots
     instance_type: mac_mini_m2
     max_build_duration: 60
     integrations:
@@ -148,15 +148,37 @@ workflows:
           flutter analyze --no-fatal-infos
           flutter test
           node --test worker/test.js
+      - name: Render actual iPhone screenshots on macOS
+        script: |
+          set -eu
+          flutter build ios --simulator --debug --dart-define=GLAW_PREMIUM=true --dart-define=GLAW_SCREENSHOT_MODE=true
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; devices=[x for v in d.values() for x in v if x.get("isAvailable")]; preferred=["iPhone 17 Pro Max","iPhone 16 Pro Max","iPhone 15 Pro Max"]; print(next(x["udid"] for n in preferred for x in devices if x["name"]==n))')
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
+          mkdir -p appstore-screenshots
+          for screen in premium editor avatar; do
+            xcrun simctl ui "$UDID" appearance light
+            SIMCTL_CHILD_GLAW_SCREEN="$screen" xcrun simctl launch --terminate-running-process "$UDID" com.radioonlinepro.player
+            sleep 7
+            xcrun simctl io "$UDID" screenshot "appstore-screenshots/${screen}-iphone.png"
+            sips -g pixelWidth -g pixelHeight "appstore-screenshots/${screen}-iphone.png"
+          done
+          xcrun simctl ui "$UDID" appearance dark
+          SIMCTL_CHILD_GLAW_SCREEN=editor xcrun simctl launch --terminate-running-process "$UDID" com.radioonlinepro.player
+          sleep 7
+          xcrun simctl io "$UDID" screenshot appstore-screenshots/editor-night-iphone.png
       - name: Sign and build Premium
         script: |
           set -eu
           xcode-project use-profiles
           LATEST=$(app-store-connect get-latest-testflight-build-number 6830363430)
           [[ "$LATEST" =~ ^[0-9]+$ ]]
-          flutter build ipa --release --build-name=1.0 --build-number=$((LATEST + 1)) --dart-define=GLAW_PREMIUM=true --dart-define=GLAW_OFFLINE_OWNER=true --export-options-plist=/Users/builder/export_options.plist
+          flutter build ipa --release --build-name=1.0 --build-number=$((LATEST + 1)) --dart-define=GLAW_PREMIUM=true  --export-options-plist=/Users/builder/export_options.plist
     artifacts:
       - build/ios/ipa/*.ipa
+      - appstore-screenshots/*.png
     publishing:
       app_store_connect:
         auth: integration
