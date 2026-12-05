@@ -207,7 +207,7 @@ workflows:
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; devices=[x for v in d.values() for x in v if x.get("isAvailable")]; preferred=["iPhone 17 Pro Max","iPhone 16 Pro Max","iPhone 15 Pro Max"]; print(next(x["udid"] for n in preferred for x in devices if x["name"]==n))')
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl status_bar "$UDID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          xcrun simctl status_bar "$UDID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
           mkdir -p appstore-screenshots
           for screen in editor avatar; do
             flutter build ios --simulator --debug --dart-define=GLAW_PREMIUM=true --dart-define=GLAW_SCREENSHOT_MODE=true --dart-define=GLAW_SCREEN=$screen
