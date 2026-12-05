@@ -13,6 +13,9 @@ class ProCamera extends StatefulWidget {
 }
 
 class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
+  bool english = true;
+  String tr(String ro, String en) => english ? en : ro;
+  String rhythmLabel(String value) => english ? (const {'Continuu':'Continuous','Șoc dublu':'Double impact','Rafală':'Burst','Bătăi de inimă':'Heartbeat'}[value] ?? value) : value;
   CameraController? camera;
   double zoom = 1, minZoom = 1, maxZoom = 1, ev = 0, minEv = 0, maxEv = 0;
   bool busy = false, recording = false;
@@ -25,6 +28,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    english = WidgetsBinding.instance.platformDispatcher.locale.languageCode != 'ro';
     WidgetsBinding.instance.addObserver(this);
     open();
   }
@@ -88,7 +92,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
       final movie = await c.stopVideoRecording();
       if (mounted) setState(() => recording = false);
       await Gal.putVideo(movie.path);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Video salvat în Poze')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Video salvat în Poze','Video saved to Photos'))));
       return;
     }
     for (int i = delay; i > 0; i--) {
@@ -121,7 +125,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     void status(String text) {
       if (active() && followStatus != text) setState(() => followStatus = text);
     }
-    setState(() { following = true; followStatus = 'Așază telefonul vertical pe o suprafață plană, departe de margine.'; });
+    setState(() { following = true; followStatus = tr('Așază telefonul vertical pe o suprafață plană, departe de margine.','Place your phone upright on a flat surface, away from the edge.'); });
     final clock = Stopwatch()..start();
     var upright = false, tipping = false;
     var lastGyro = 0, lastGravity = 0;
@@ -147,7 +151,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
       final next = pending;
       if (next != null && !next.isCompleted) next.complete(image);
     });
-    String endMessage = 'Urmărire oprită.';
+    String endMessage = tr('Urmărire oprită.','Tracking stopped.');
     try {
       await stream();
       Uint8List? previousFrame;
@@ -155,11 +159,11 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
       bool withinLimit() => searchStart == null ||
           (clock.elapsedMilliseconds - searchStart < scanSeconds * 1000 && yaw.abs() < 2 * math.pi);
       while (active() && (searchStart != null || clock.elapsed.inSeconds < 60) && withinLimit()) {
-        if (tipping) { endMessage = 'Urmărire oprită la mișcarea telefonului.'; break; }
+        if (tipping) { endMessage = tr('Urmărire oprită la mișcarea telefonului.','Tracking stopped because the phone moved.'); break; }
         if (!upright || lastGyro == 0 || clock.elapsedMilliseconds-lastGravity > 500 ||
             clock.elapsedMicroseconds-lastGyro > 500000) {
-          if (searchStart != null) { endMessage = 'Poziția verticală s-a schimbat.'; break; }
-          status('Așază telefonul vertical, în portret.');
+          if (searchStart != null) { endMessage = tr('Poziția verticală s-a schimbat.','The phone is no longer upright.'); break; }
+          status(tr('Așază telefonul vertical, în portret.','Place your phone upright in portrait orientation.'));
           await Future<void>.delayed(const Duration(milliseconds: 180));
           continue;
         }
@@ -174,7 +178,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
         final gray = Uint8List(width*height);
         final bgra = frame.format.group == ImageFormatGroup.bgra8888;
         if (!bgra && frame.format.group != ImageFormatGroup.yuv420) {
-          throw StateError('Format de imagine incompatibil cu urmărirea.');
+          throw StateError(tr('Format de imagine incompatibil cu urmărirea.','Image format incompatible with tracking.'));
         }
         for (var y=0; y<height; y++) {
           final row = y*step*plane.bytesPerRow;
@@ -200,17 +204,17 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
         motionFrames = fraction > .015 && fraction < .40 ? motionFrames + 1 : 0;
         if ((boxes?.isNotEmpty ?? false) || motionFrames >= 2) {
           await const MethodChannel('glaw/portrait').invokeMethod<void>('stopSearchPulse');
-          status('Subiect detectat · declanșare');
+          status(tr('Subiect detectat · declanșare','Subject detected · taking photo'));
           await Future<void>.delayed(const Duration(milliseconds: 220));
           if (!active() || tipping || !upright) break;
           await c.stopImageStream();
           if (!active() || tipping || !upright) break;
           final photo = await c.takePicture();
           await Gal.putImage(photo.path);
-          endMessage = 'Fotografie salvată în Poze.';
+          endMessage = tr('Fotografie salvată în Poze.','Photo saved to Photos.');
           break;
         }
-        status('Căutare · maximum $scanSeconds s sau 360°');
+        status(tr('Căutare · maximum $scanSeconds s sau 360°','Scanning · up to $scanSeconds s or 360°'));
         // Reserve the entire burst before the deadline.
         if (clock.elapsedMilliseconds >= nextPulseMs && scanSeconds * 1000 - (clock.elapsedMilliseconds - searchStart) >= (35 + pulseLevel / 4).ceil() + 5) {
           await const MethodChannel('glaw/portrait').invokeMethod<void>('searchPulse', {'level': pulseLevel, 'rhythm': rhythm});
@@ -218,7 +222,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
         }
         await Future<void>.delayed(const Duration(milliseconds: 45));
       }
-      if (!withinLimit() && endMessage == 'Urmărire oprită.') endMessage = 'Căutare încheiată · limita atinsă.';
+      if (!withinLimit() && endMessage == tr('Urmărire oprită.','Tracking stopped.')) endMessage = tr('Căutare încheiată · limita atinsă.','Scan complete · limit reached.');
     } finally {
       pending = null;
       await const MethodChannel('glaw/portrait').invokeMethod<void>('stopSearchPulse');
@@ -244,7 +248,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final c = camera;
-    return Scaffold(appBar: AppBar(title: const Text('Glaw Pro Camera')),body: SafeArea(child: c == null
+    return Scaffold(appBar: AppBar(title: const Text('Glaw Pro Camera'), actions: [TextButton(onPressed: busy || recording ? null : () { setState(() { english = !english; followStatus = ''; }); }, child: Text(english ? 'RO' : 'EN'))]),body: SafeArea(child: c == null
       ? Center(child: error == null ? const CircularProgressIndicator() : Text(error!))
       : Column(children: [
         Expanded(child: Center(child: AspectRatio(aspectRatio: MediaQuery.orientationOf(context) == Orientation.portrait ? 1/c.value.aspectRatio : c.value.aspectRatio,
@@ -256,30 +260,30 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
           }),child: Stack(fit: StackFit.expand,children: [CameraPreview(c),if(countdown > 0) Center(child: Text('$countdown',style: const TextStyle(fontSize:64,color:Colors.white)))])))))),
         Wrap(alignment: WrapAlignment.center, spacing: 12, children: [DropdownButton<int>(value: pulseLevel,
           items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200,1500,2000,2500,3000,3500,4000,4500,5000])
-            DropdownMenuItem(value: level, child: Text('Profil vibrație · $level%'))],
+            DropdownMenuItem(value: level, child: Text(tr('Profil vibrație · $level%','Vibration profile · $level%')))],
           onChanged: busy ? null : (level) { if (level != null) setState(() => pulseLevel = level); }),
-          DropdownButton<String>(value: rhythm, items: [for (final name in ['Continuu', 'Șoc dublu', 'Rafală', 'Bătăi de inimă']) DropdownMenuItem(value: name, child: Text('Ritm · $name'))], onChanged: busy ? null : (name) { if (name != null) setState(() => rhythm = name); }),
-          DropdownButton<int>(value: scanSeconds, items: [for (final seconds in [10, 15, 20, 30, 60]) DropdownMenuItem(value: seconds, child: Text('Căutare · $seconds s'))], onChanged: busy ? null : (seconds) { if (seconds != null) setState(() => scanSeconds = seconds); }),
+          DropdownButton<String>(value: rhythm, items: [for (final name in ['Continuu', 'Șoc dublu', 'Rafală', 'Bătăi de inimă']) DropdownMenuItem(value: name, child: Text(tr('Ritm · $name','Rhythm · ${rhythmLabel(name)}')))], onChanged: busy ? null : (name) { if (name != null) setState(() => rhythm = name); }),
+          DropdownButton<int>(value: scanSeconds, items: [for (final seconds in [10, 15, 20, 30, 60]) DropdownMenuItem(value: seconds, child: Text(tr('Căutare · $seconds s','Scan · $seconds s')))], onChanged: busy ? null : (seconds) { if (seconds != null) setState(() => scanSeconds = seconds); }),
         ]),
         if (followStatus.isNotEmpty) Text(followStatus, textAlign: TextAlign.center),
         TextButton.icon(icon: Icon(following ? Icons.stop_circle : Icons.person_search),
-          label: Text(following ? 'Oprește urmărirea' : 'Persoană sau mișcare · foto automat'),
+          label: Text(following ? tr('Oprește urmărirea','Stop tracking') : tr('Persoană sau mișcare · foto automat','Person or motion · auto photo')),
           onPressed: following ? () { followSession++; } : (busy || recording ? null : followPerson)),
         dial('Zoom ×',zoom,minZoom,maxZoom,(v)=>zoom=v,(c,v)=>c.setZoomLevel(v)),
         dial('EV',ev,minEv,maxEv,(v)=>ev=v,(c,v) async { final actual=await c.setExposureOffset(v); if(mounted) setState(()=>ev=actual); }),
         Wrap(alignment:WrapAlignment.center,children:[
-          IconButton(tooltip:'Schimbă camera frontală/spate', icon:const Icon(Icons.flip_camera_ios), onPressed: !canFlip || busy || recording ? null : () async {
+          IconButton(tooltip:tr('Schimbă camera frontală/spate','Switch front/rear camera'), icon:const Icon(Icons.flip_camera_ios), onPressed: !canFlip || busy || recording ? null : () async {
             final token = ++generation;
             setState(() { camera = null; direction = direction == CameraLensDirection.front ? CameraLensDirection.back : CameraLensDirection.front; });
             await c.dispose();
             if (mounted && generation == token) await open();
           }),
-          DropdownButton<int>(value:delay,items:[for(final s in [0,3,5,10]) DropdownMenuItem(value:s,child:Text(s==0?'Imediat':'Timer ${s}s'))],
+          DropdownButton<int>(value:delay,items:[for(final s in [0,3,5,10]) DropdownMenuItem(value:s,child:Text(s==0?tr('Imediat','Now'):'Timer ${s}s'))],
             onChanged: busy || recording ? null : (v){HapticFeedback.selectionClick(); setState(()=>delay=v!);}),
           DropdownButton<FlashMode>(value:flash,items:[for(final f in FlashMode.values) DropdownMenuItem(value:f,child:Text('Flash ${f.name}'))],
             onChanged: busy ? null : (v)=>perform((c) async {HapticFeedback.selectionClick();await c.setFlashMode(v!);if(mounted)setState(()=>flash=v);})),
-          IconButton(tooltip:'Căutare prin vibrație · foto automat',icon:const Icon(Icons.screen_rotation),onPressed:busy || recording ? null : followPerson),
-          IconButton(tooltip:'Foto',icon:const Icon(Icons.camera_alt),onPressed:busy || recording?null:()=>capture(false)),
+          IconButton(tooltip:tr('Căutare prin vibrație · foto automat','Vibration scan · auto photo'),icon:const Icon(Icons.screen_rotation),onPressed:busy || recording ? null : followPerson),
+          IconButton(tooltip:tr('Foto','Photo'),icon:const Icon(Icons.camera_alt),onPressed:busy || recording?null:()=>capture(false)),
           IconButton(tooltip:recording?'Stop':'Video',icon:Icon(recording?Icons.stop:Icons.videocam),onPressed:busy?null:()=>capture(true)),
         ])
       ])));
