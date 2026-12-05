@@ -201,7 +201,7 @@ class _EditorPageState extends State<EditorPage> {
     body:SafeArea(child:ListView(padding:const EdgeInsets.fromLTRB(16,4,16,24),children:[
       Text(tr('One photo. Your signature style.', 'O fotografie. Stilul tău.'),style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:6),
-      Text(tr('Local filters • no account • free export', 'Filtre locale • fără cont • export gratuit'),style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant)),
+      Text(premiumRelease ? tr('Premium studio • local filters • private export', 'Studio Premium • filtre locale • export privat') : tr('Local filters • no account • free export', 'Filtre locale • fără cont • export gratuit'),style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant)),
       const SizedBox(height:16),
       SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
         for(var i=0;i<creatorPresets.length;i++) Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(
