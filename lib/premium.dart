@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'config.dart';
 
+const screenshotMode = kDebugMode && bool.fromEnvironment('GLAW_SCREENSHOT_MODE');
 const premiumRelease = bool.fromEnvironment('GLAW_PREMIUM');
 const monthlyId = 'com.radioonlinepro.player.glow43.pro.monthly';
 const annualId = 'com.radioonlinepro.player.glow43.pro.annual';
@@ -36,6 +38,14 @@ class _PremiumGateState extends State<PremiumGate> with WidgetsBindingObserver {
   }
   Future<void> refresh() async {
     if (busy) return;
+    if (screenshotMode) {
+      if (mounted) setState(() {
+        checking = false;
+        subscribed = false;
+        prices = {monthlyId: '5,99 lei', annualId: '59,99 lei'};
+      });
+      return;
+    }
     try {
       final status = await _store.invokeMethod<bool>('premiumStatus') ?? false;
       if (mounted) setState(() { subscribed = status; checking = false; });
