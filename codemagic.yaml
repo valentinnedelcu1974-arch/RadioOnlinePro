@@ -88,11 +88,20 @@ workflows:
           app_id = "6830363430"
           version = "1017"
           expected_group = "Glaw Photo Creator X - Owner Testing"
+          import base64
+          from pathlib import Path
+          key = os.environ["APP_STORE_CONNECT_PRIVATE_KEY"].strip()
+          if not key.startswith("-----BEGIN"):
+              if len(key) < 1024 and Path(key).is_file():
+                  key = Path(key).read_text().strip()
+              else:
+                  key = base64.b64decode(key).decode("utf-8").strip()
+          key = key.replace("\\n", "\n")
           token = jwt.encode(
               {"iss": os.environ["APP_STORE_CONNECT_ISSUER_ID"],
                "iat": int(time.time()), "exp": int(time.time()) + 600,
                "aud": "appstoreconnect-v1"},
-              os.environ["APP_STORE_CONNECT_PRIVATE_KEY"].replace("\\n", "\n"),
+              key,
               algorithm="ES256",
               headers={"kid": os.environ["APP_STORE_CONNECT_KEY_IDENTIFIER"], "typ": "JWT"},
           )
