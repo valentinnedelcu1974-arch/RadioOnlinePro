@@ -108,6 +108,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     }
   });
 
+  String rhythm = 'Continuu';
   int pulseLevel = 100;
   int scanSeconds = 20;
   bool following = false;
@@ -212,7 +213,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
         status('Căutare · maximum $scanSeconds s sau 360°');
         // Reserve the entire burst before the deadline.
         if (clock.elapsedMilliseconds >= nextPulseMs && scanSeconds * 1000 - (clock.elapsedMilliseconds - searchStart) >= (35 + pulseLevel / 4).ceil() + 5) {
-          await const MethodChannel('glaw/portrait').invokeMethod<void>('searchPulse', pulseLevel);
+          await const MethodChannel('glaw/portrait').invokeMethod<void>('searchPulse', {'level': pulseLevel, 'rhythm': rhythm});
           nextPulseMs = clock.elapsedMilliseconds + (pulseLevel <= 500 ? 260 - pulseLevel ~/ 6 : (35 + pulseLevel / 4).ceil() + 12);
         }
         await Future<void>.delayed(const Duration(milliseconds: 45));
@@ -254,9 +255,10 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
             if (active.value.exposurePointSupported) await active.setExposurePoint(point);
           }),child: Stack(fit: StackFit.expand,children: [CameraPreview(c),if(countdown > 0) Center(child: Text('$countdown',style: const TextStyle(fontSize:64,color:Colors.white)))])))))),
         Wrap(alignment: WrapAlignment.center, spacing: 12, children: [DropdownButton<int>(value: pulseLevel,
-          items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200,1500,2000,2500,3000])
+          items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200,1500,2000,2500,3000,3500,4000,4500,5000])
             DropdownMenuItem(value: level, child: Text('Profil vibrație · $level%'))],
           onChanged: busy ? null : (level) { if (level != null) setState(() => pulseLevel = level); }),
+          DropdownButton<String>(value: rhythm, items: [for (final name in ['Continuu', 'Șoc dublu', 'Rafală', 'Bătăi de inimă']) DropdownMenuItem(value: name, child: Text('Ritm · $name'))], onChanged: busy ? null : (name) { if (name != null) setState(() => rhythm = name); }),
           DropdownButton<int>(value: scanSeconds, items: [for (final seconds in [10, 15, 20, 30, 60]) DropdownMenuItem(value: seconds, child: Text('Căutare · $seconds s'))], onChanged: busy ? null : (seconds) { if (seconds != null) setState(() => scanSeconds = seconds); }),
         ]),
         if (followStatus.isNotEmpty) Text(followStatus, textAlign: TextAlign.center),
