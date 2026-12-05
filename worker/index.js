@@ -12,9 +12,35 @@ export const STYLES = {
   oil: 'Restyle this photo as an oil painting. Preserve the subject and pose.'
 };
 const reply = (body, status=200) => new Response(body,{status,headers:{'Cache-Control':'no-store'}});
+// Owner entitlement is independent of paid AI. Credentials are provisioned only in
+// the deployment's secret store. No default account exists.
+async function ownerLogin(req, env) {
+  if (!env.OWNER_USERNAME || !/^[a-f0-9]{64}$/i.test(env.OWNER_PASSWORD_HASH || '') ||
+      !/^[a-f0-9]{32}$/i.test(env.OWNER_PASSWORD_SALT || '') || !env.QUOTA) return reply('unavailable', 503);
+  const bytes = await req.arrayBuffer();
+  if (bytes.byteLength > 4096) return reply('invalid credentials', 401);
+  let body;
+  try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { return reply('invalid credentials', 401); }
+  if (typeof body?.username !== 'string' || typeof body?.password !== 'string' ||
+      body.username.length > 256 || body.password.length > 256) return reply('invalid credentials', 401);
+  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+  const ipHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip))), b => b.toString(16).padStart(2,'0')).join('');
+  const ledger = env.QUOTA.get(env.QUOTA.idFromName('owner-auth'));
+  const allowance = await ledger.fetch('https://quota/owner-attempt', {method:'POST', body:JSON.stringify({ipHash})});
+  if (!allowance.ok) return reply('try later', 429);
+  const hex = s => Uint8Array.from(s.match(/../g), h => parseInt(h,16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(body.password), 'PBKDF2', false, ['deriveBits']);
+  const actual = new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt:hex(env.OWNER_PASSWORD_SALT), iterations:600000}, key, 256));
+  const expected = hex(env.OWNER_PASSWORD_HASH);
+  let difference=0;
+  for(let i=0;i<expected.length;i++) difference |= actual[i]^expected[i];
+  if (difference !== 0 || body.username !== env.OWNER_USERNAME) return reply('invalid credentials', 401);
+  return Response.json({owner:true,expires:new Date(Date.now()+8*3600000).toISOString()}, {headers:{'Cache-Control':'no-store'}});
+}
 export default {
  async fetch(req, env) {
   const url=new URL(req.url);
+  if(url.pathname==='/owner/login' && req.method==='POST') return ownerLogin(req, env);
   if(url.pathname==='/health' && req.method==='GET') return reply('Glow43');
   if(url.pathname!=='/generate' || req.method!=='POST') return reply('not found',404);
   // Deployment fails closed until the owner configures a daily spending allowance.
@@ -68,6 +94,20 @@ export class QuotaLedger {
  constructor(state) {this.state=state;}
  async fetch(req) {
   const body=await req.json();
+  if(new URL(req.url).pathname==='/owner-attempt') {
+   if(!/^[a-f0-9]{64}$/.test(body.ipHash||'')) return reply('invalid',400);
+   const window = Math.floor(Date.now()/600000);
+   return this.state.storage.transaction(async storage=>{
+    const key='ownerRate';
+    let rate=await storage.get(key);
+    if(!rate || rate.window!==window) rate={window,total:0,ips:{}};
+    const count=rate.ips[body.ipHash]||0;
+    if(count>=5 || rate.total>=30) return reply('limited',429);
+    rate.ips[body.ipHash]=count+1;rate.total++;
+    await storage.put(key,rate);
+    return reply('ok');
+   });
+  }
   if(new URL(req.url).pathname==='/reserve') {
    return this.state.storage.transaction(async storage=>{
     const dayKey=`day:${body.day}`,userKey=`user:${body.customer}:${body.period}`;
