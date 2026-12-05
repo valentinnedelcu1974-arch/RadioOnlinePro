@@ -17,12 +17,16 @@ const reply = (body, status=200) => new Response(body,{status,headers:{'Cache-Co
 async function ownerLogin(req, env) {
   if (!env.OWNER_USERNAME || !/^[a-f0-9]{64}$/i.test(env.OWNER_PASSWORD_HASH || '') ||
       !/^[a-f0-9]{32}$/i.test(env.OWNER_PASSWORD_SALT || '') || !env.QUOTA) return reply('unavailable', 503);
-  const bytes = await req.arrayBuffer();
-  if (bytes.byteLength > 4096) return reply('invalid credentials', 401);
+  if (Number(req.headers.get('content-length')) > 4096) return reply('invalid credentials', 401);
+  const reader=req.body?.getReader();
+  if(!reader) return reply('invalid credentials',401);
+  const buffer=new Uint8Array(4096); let used=0;
+  for (;;) { const {value,done}=await reader.read(); if(done) break; if(used+value.byteLength>buffer.length){ await reader.cancel(); return reply('invalid credentials',401); } buffer.set(value,used);used+=value.byteLength; }
+  const bytes=buffer.subarray(0,used);
   let body;
   try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { return reply('invalid credentials', 401); }
   if (typeof body?.username !== 'string' || typeof body?.password !== 'string' ||
-      body.username.length > 256 || body.password.length > 256) return reply('invalid credentials', 401);
+      body.username.length > 256 || body.password.length < 24 || body.password.length > 256) return reply('invalid credentials', 401);
   const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
   const ipHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip))), b => b.toString(16).padStart(2,'0')).join('');
   const ledger = env.QUOTA.get(env.QUOTA.idFromName('owner-auth'));
@@ -30,7 +34,7 @@ async function ownerLogin(req, env) {
   if (!allowance.ok) return reply('try later', 429);
   const hex = s => Uint8Array.from(s.match(/../g), h => parseInt(h,16));
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(body.password), 'PBKDF2', false, ['deriveBits']);
-  const actual = new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt:hex(env.OWNER_PASSWORD_SALT), iterations:600000}, key, 256));
+  const actual = new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt:hex(env.OWNER_PASSWORD_SALT), iterations:100000}, key, 256));
   const expected = hex(env.OWNER_PASSWORD_HASH);
   let difference=0;
   for(let i=0;i<expected.length;i++) difference |= actual[i]^expected[i];
