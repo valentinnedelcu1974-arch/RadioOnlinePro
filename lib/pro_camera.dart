@@ -14,6 +14,9 @@ class ProCamera extends StatefulWidget {
 
 class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   bool english = true;
+  bool? nightOverride;
+  bool toolsOpen = false, grid = true, sound = true;
+  Future<void> shutterSound() async { if (sound) await const MethodChannel('glaw/portrait').invokeMethod<void>('cameraClick'); }
   String tr(String ro, String en) => english ? en : ro;
   String rhythmLabel(String value) => english ? (const {'Continuu':'Continuous','Șoc dublu':'Double impact','Rafală':'Burst','Bătăi de inimă':'Heartbeat'}[value] ?? value) : value;
   CameraController? camera;
@@ -103,9 +106,11 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     if (!mounted || c != camera) return;
     setState(() => countdown = 0);
     if (video) {
+      await shutterSound();
       await c.startVideoRecording();
       if (mounted && c == camera) setState(() => recording = true);
     } else {
+      await shutterSound();
       final photo = await c.takePicture();
       await Gal.putImage(photo.path);
       if (mounted && c == camera) Navigator.pop(context, photo.path);
@@ -212,6 +217,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
           await c.stopImageStream();
           if (!active() || tipping || !upright) break;
           if (autoVideo) {
+            await shutterSound();
             await c.startVideoRecording();
             if (mounted && camera == c) setState(() => recording = true);
             endMessage = tr('Filmarea a început. Apasă Stop pentru salvare.','Recording started. Press Stop to save.');
@@ -258,7 +264,9 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final c = camera;
-    return Scaffold(appBar: AppBar(title: const Text('Glaw Pro Camera'), actions: [TextButton(onPressed: busy || recording ? null : () { setState(() { english = !english; followStatus = ''; }); }, child: Text(english ? 'RO' : 'EN'))]),body: SafeArea(child: c == null
+    final night = nightOverride ?? WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
+    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF1749BC), brightness: night ? Brightness.dark : Brightness.light);
+    return Theme(data: ThemeData(colorScheme: scheme, scaffoldBackgroundColor: night ? Colors.black : const Color(0xFFF9FAFF), useMaterial3: true), child: Scaffold(appBar: AppBar(title: const Text('Glaw Pro Camera'), actions: [IconButton(tooltip: 'Day / Night', icon: Icon(night ? Icons.light_mode : Icons.dark_mode), onPressed: () => setState(() => nightOverride = !night)), TextButton(onPressed: busy || recording ? null : () { setState(() { english = !english; followStatus = ''; }); }, child: Text(english ? 'RO' : 'EN'))]),body: SafeArea(child: c == null
       ? Center(child: error == null ? const CircularProgressIndicator() : Text(error!))
       : Column(children: [
         Expanded(child: Center(child: AspectRatio(aspectRatio: MediaQuery.orientationOf(context) == Orientation.portrait ? 1/c.value.aspectRatio : c.value.aspectRatio,
@@ -267,8 +275,9 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
             HapticFeedback.selectionClick();
             if (active.value.focusPointSupported) await active.setFocusPoint(point);
             if (active.value.exposurePointSupported) await active.setExposurePoint(point);
-          }),child: Stack(fit: StackFit.expand,children: [CameraPreview(c),if(countdown > 0) Center(child: Text('$countdown',style: const TextStyle(fontSize:64,color:Colors.white)))])))))),
-        Wrap(alignment: WrapAlignment.center, spacing: 12, children: [DropdownButton<int>(value: pulseLevel,
+          }),child: Stack(fit: StackFit.expand,children: [CameraPreview(c), if(grid) const IgnorePointer(child: CustomPaint(painter: CameraGrid())), if(countdown > 0) Center(child: Text('$countdown',style: const TextStyle(fontSize:64,color:Colors.white)))])))))),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [IconButton(icon: Icon(grid ? Icons.grid_on : Icons.grid_off), onPressed: () => setState(() => grid = !grid)), IconButton(icon: Icon(sound ? Icons.volume_up : Icons.volume_off), onPressed: () => setState(() => sound = !sound)), FilledButton.tonalIcon(icon: Icon(toolsOpen ? Icons.expand_more : Icons.tune), label: Text(tr('Reglaje','Controls')), onPressed: () { HapticFeedback.selectionClick(); setState(() => toolsOpen = !toolsOpen); })]),
+        if (toolsOpen) Flexible(child: SingleChildScrollView(child: Column(children: [Wrap(alignment: WrapAlignment.center, spacing: 12, children: [DropdownButton<int>(value: pulseLevel,
           items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200,1500,2000,2500,3000,3500,4000,4500,5000, for (int level = 5500; level <= 10000; level += 500) level])
             DropdownMenuItem(value: level, child: Text(tr('Profil vibrație · $level%','Vibration profile · $level%')))],
           onChanged: busy ? null : (level) { if (level != null) setState(() => pulseLevel = level); }),
@@ -284,6 +293,8 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
           onPressed: following ? () { followSession++; } : (busy || recording ? null : followPerson)),
         dial('Zoom ×',zoom,minZoom,maxZoom,(v)=>zoom=v,(c,v)=>c.setZoomLevel(v)),
         dial('EV',ev,minEv,maxEv,(v)=>ev=v,(c,v) async { final actual=await c.setExposureOffset(v); if(mounted) setState(()=>ev=actual); }),
+        ]))),
+        if (!toolsOpen && followStatus.isNotEmpty) Text(followStatus, textAlign: TextAlign.center),
         Wrap(alignment:WrapAlignment.center,children:[
           IconButton(tooltip:tr('Schimbă camera frontală/spate','Switch front/rear camera'), icon:const Icon(Icons.flip_camera_ios), onPressed: !canFlip || busy || recording ? null : () async {
             final token = ++generation;
@@ -296,9 +307,21 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
           DropdownButton<FlashMode>(value:flash,items:[for(final f in FlashMode.values) DropdownMenuItem(value:f,child:Text('Flash ${f.name}'))],
             onChanged: busy ? null : (v)=>perform((c) async {HapticFeedback.selectionClick();await c.setFlashMode(v!);if(mounted)setState(()=>flash=v);})),
           IconButton(tooltip:tr('Căutare prin vibrație · foto automat','Vibration scan · auto photo'),icon:const Icon(Icons.screen_rotation),onPressed:busy || recording ? null : followPerson),
-          IconButton(tooltip:tr('Foto','Photo'),icon:const Icon(Icons.camera_alt),onPressed:busy || recording?null:()=>capture(false)),
+          IconButton.filled(tooltip:tr('Foto','Photo'),style: IconButton.styleFrom(backgroundColor: const Color(0xFFD82436), foregroundColor: Colors.white, minimumSize: const Size(70,70)),icon:const Icon(Icons.camera_alt,size:32),onPressed:busy || recording?null:()=>capture(false)),
           IconButton(tooltip:recording?'Stop':'Video',icon:Icon(recording?Icons.stop:Icons.videocam),onPressed:busy?null:()=>capture(true)),
         ])
-      ])));
+      ]))));
   }
+}
+
+class CameraGrid extends CustomPainter {
+  const CameraGrid();
+  @override void paint(Canvas canvas, Size size) {
+    final pen = Paint()..color = const Color(0x77FFFFFF)..strokeWidth = 1;
+    for (final f in [1/3, 2/3]) {
+      canvas.drawLine(Offset(size.width*f,0),Offset(size.width*f,size.height),pen);
+      canvas.drawLine(Offset(0,size.height*f),Offset(size.width,size.height*f),pen);
+    }
+  }
+  @override bool shouldRepaint(CameraGrid oldDelegate) => false;
 }
