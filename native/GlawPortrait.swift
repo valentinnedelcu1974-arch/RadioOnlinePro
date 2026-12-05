@@ -16,6 +16,11 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
     registrar.addMethodCallDelegate(GlawPortraitPlugin(), channel: channel)
   }
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "stopSearchPulse" {
+      try? pulsePlayer?.stop(atTime: CHHapticTimeImmediate)
+      result(nil)
+      return
+    }
     if call.method == "searchPulse", let level = call.arguments as? Int {
       do {
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else {
@@ -30,7 +35,7 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
         }
         guard let device = engine else { return }
         try device.start()
-        let duration = min(0.16, 0.035 + Double(level) * 0.00025)
+        let duration = min(0.335, 0.035 + Double(level) * 0.00025)
         let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
           CHHapticEventParameter(parameterID: .hapticIntensity, value: min(1, Float(level) / 100)),
           CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9)
