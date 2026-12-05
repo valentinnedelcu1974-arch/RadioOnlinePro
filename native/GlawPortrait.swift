@@ -41,7 +41,7 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
         }
         guard let device = engine else { return }
         try device.start()
-        let duration = min(2.535, 0.035 + Double(level) * 0.00025)
+        let duration = min(5.035, 0.035 + Double(level) * 0.00025)
         let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
           CHHapticEventParameter(parameterID: .hapticIntensity, value: min(1, Float(level) / 100)),
           CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9)
@@ -51,6 +51,10 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
         case "Șoc dublu": beats = [0, 0.38]
         case "Rafală": beats = [0, 0.2, 0.4, 0.6, 0.8]
         case "Bătăi de inimă": beats = [0, 0.22, 0.7]
+        case "Șoc triplu": beats = [0, 0.18, 0.42]
+        case "Alternant": beats = [0, 0.12, 0.43, 0.55, 0.85]
+        case "Accelerat": beats = [0, 0.36, 0.62, 0.80, 0.9]
+        case "Staccato": beats = [0, 0.25, 0.5, 0.75]
         default: beats = []
         }
         let intensity = min(1, Float(level) / 100)
@@ -63,7 +67,7 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
           ], relativeTime: start))
           events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: [
             CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity)
-          ], relativeTime: start, duration: duration * 0.14))
+          ], relativeTime: start, duration: min(0.25, duration * 0.14)))
         }
         let pattern = try CHHapticPattern(events: events, parameters: [])
         pulsePlayer = try device.makePlayer(with: pattern)
