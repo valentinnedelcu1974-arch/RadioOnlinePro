@@ -21,7 +21,7 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
       result(nil)
       return
     }
-    if call.method == "searchPulse", let level = call.arguments as? Int {
+    if call.method == "searchPulse", let args = call.arguments as? [String: Any], let level = args["level"] as? Int {
       do {
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else {
           result(FlutterError(code: "HAPTICS", message: "Vibrațiile nu sunt disponibile.", details: nil)); return
@@ -35,12 +35,31 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
         }
         guard let device = engine else { return }
         try device.start()
-        let duration = min(0.785, 0.035 + Double(level) * 0.00025)
+        let duration = min(1.285, 0.035 + Double(level) * 0.00025)
         let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
           CHHapticEventParameter(parameterID: .hapticIntensity, value: min(1, Float(level) / 100)),
           CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9)
         ], relativeTime: 0, duration: duration)
-        let pattern = try CHHapticPattern(events: [event], parameters: [])
+        let beats: [Double]
+        switch args["rhythm"] as? String {
+        case "Șoc dublu": beats = [0, 0.38]
+        case "Rafală": beats = [0, 0.2, 0.4, 0.6, 0.8]
+        case "Bătăi de inimă": beats = [0, 0.22, 0.7]
+        default: beats = []
+        }
+        let intensity = min(1, Float(level) / 100)
+        var events = beats.isEmpty ? [event] : [CHHapticEvent]()
+        for beat in beats {
+          let start = beat * duration
+          events.append(CHHapticEvent(eventType: .hapticTransient, parameters: [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: 1)
+          ], relativeTime: start))
+          events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity)
+          ], relativeTime: start, duration: duration * 0.14))
+        }
+        let pattern = try CHHapticPattern(events: events, parameters: [])
         pulsePlayer = try device.makePlayer(with: pattern)
         try pulsePlayer?.start(atTime: CHHapticTimeImmediate)
         result(nil)
