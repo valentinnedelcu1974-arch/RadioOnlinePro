@@ -11,6 +11,36 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
     registrar.addMethodCallDelegate(GlawPortraitPlugin(), channel: channel)
   }
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "locatePeople" {
+      guard let args = call.arguments as? [String: Any],
+            let pixels = args["gray"] as? FlutterStandardTypedData,
+            let width = args["width"] as? Int, let height = args["height"] as? Int,
+            width > 0, height > 0, width <= 384, height <= 384,
+            pixels.data.count == width * height else {
+        result(FlutterError(code: "FRAME", message: "Invalid tracking frame", details: nil)); return
+      }
+      DispatchQueue.global(qos: .userInitiated).async {
+        do {
+          guard let provider = CGDataProvider(data: pixels.data as CFData),
+                let image = CGImage(width: width, height: height, bitsPerComponent: 8,
+                  bitsPerPixel: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+          else { throw NSError(domain: "GlawTracking", code: 1) }
+          let detection = VNDetectHumanRectanglesRequest()
+          detection.upperBodyOnly = false
+          try VNImageRequestHandler(cgImage: image, orientation: width > height ? .right : .up).perform([detection])
+          let boxes = (detection.results ?? []).filter { $0.confidence >= 0.55 }.map { item -> [Double] in
+            let b = item.boundingBox
+            return [Double(b.midX), Double(1-b.midY), Double(b.width * b.height)]
+          }
+          DispatchQueue.main.async { result(boxes) }
+        } catch {
+          DispatchQueue.main.async { result(FlutterError(code: "TRACKING", message: "Person detection failed", details: nil)) }
+        }
+      }
+      return
+    }
     guard call.method == "analyze", let args = call.arguments as? [String: Any],
           let path = args["path"] as? String else { result(FlutterMethodNotImplemented); return }
     DispatchQueue.global(qos: .userInitiated).async {
