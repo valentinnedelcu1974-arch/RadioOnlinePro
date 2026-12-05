@@ -30,8 +30,9 @@ class Glow43App extends StatelessWidget {
   const Glow43App({super.key,this.onboarded=false});
   @override Widget build(BuildContext context) => MaterialApp(
     title:appName, debugShowCheckedModeBanner:false,
-    theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFFCF67FA),brightness:Brightness.dark),
-      scaffoldBackgroundColor:const Color(0xFF100D1A),useMaterial3:true),
+    theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF1749BC),brightness:Brightness.light),scaffoldBackgroundColor:const Color(0xFFF9FAFF),useMaterial3:true),
+    darkTheme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFFCF67FA),brightness:Brightness.dark),
+      scaffoldBackgroundColor:Colors.black,useMaterial3:true),
     home:onboarded?const EditorPage():OnboardingPage(onDone:(ctx)=>Navigator.of(ctx).pushReplacement(
       MaterialPageRoute<void>(builder:(_)=>const EditorPage()))));
 }
@@ -188,7 +189,7 @@ class _EditorPageState extends State<EditorPage> {
     body:SafeArea(child:ListView(padding:const EdgeInsets.fromLTRB(16,4,16,24),children:[
       Text(tr('One photo. Your signature style.', 'O fotografie. Stilul tău.'),style:Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height:6),
-      Text(tr('Local filters • no account • free export', 'Filtre locale • fără cont • export gratuit'),style:const TextStyle(color:Colors.white60)),
+      Text(tr('Local filters • no account • free export', 'Filtre locale • fără cont • export gratuit'),style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant)),
       const SizedBox(height:16),
       SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
         for(var i=0;i<creatorPresets.length;i++) Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(
@@ -222,7 +223,7 @@ class _EditorPageState extends State<EditorPage> {
       Wrap(spacing:8,children:[TextButton.icon(onPressed:locked?null:saveRecipe,icon:const Icon(Icons.bookmark_add_outlined),label:Text(tr('Save style','Salvează stilul'))),
         TextButton.icon(onPressed:locked?null:loadRecipe,icon:const Icon(Icons.bookmark_outline),label:Text(tr('Load style','Încarcă stilul')))]),
       const Divider(),
-      FilledButton.icon(onPressed:locked?null:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const AvatarStudio())),icon:const Icon(Icons.emoji_emotions_outlined),label:Text(tr('Emoji & Avatar Studio','Studio Emoji & Avatare'))),
+      FilledButton.icon(onPressed:locked?null:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>AvatarStudio(initialPhoto:image))),icon:const Icon(Icons.emoji_emotions_outlined),label:Text(tr('Emoji & Avatar Studio','Studio Emoji & Avatare'))),
       Text(tr('12 themes · manual creator · surprise generator · photo stickers','12 teme · creator manual · generator automat · stickere din poze')),
       const Divider(),
       FilledButton.icon(onPressed:locked||image==null?null:() async {
