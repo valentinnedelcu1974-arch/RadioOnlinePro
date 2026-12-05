@@ -19,6 +19,8 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   FlashMode flash = FlashMode.off;
   int delay = 0, countdown = 0, generation = 0;
   String? error;
+  CameraLensDirection direction = CameraLensDirection.back;
+  bool canFlip = false;
 
   @override
   void initState() {
@@ -32,13 +34,15 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     CameraController? next;
     try {
       final lenses = await availableCameras();
-      final lens = lenses.firstWhere((l) => l.lensDirection == CameraLensDirection.back, orElse: () => lenses.first);
+      final lens = lenses.firstWhere((l) => l.lensDirection == direction, orElse: () => lenses.first);
       next = CameraController(lens, ResolutionPreset.max, enableAudio: true);
       await next.initialize();
       final limits = await Future.wait([next.getMinZoomLevel(), next.getMaxZoomLevel(), next.getMinExposureOffset(), next.getMaxExposureOffset()]);
-      await next.setFlashMode(FlashMode.off);
+      if (lens.lensDirection != CameraLensDirection.front) await next.setFlashMode(FlashMode.off);
       if (!mounted || session != generation) { await next.dispose(); return; }
       setState(() {
+        direction = lens.lensDirection;
+        canFlip = lenses.any((l) => l.lensDirection == CameraLensDirection.front) && lenses.any((l) => l.lensDirection == CameraLensDirection.back);
         camera = next; minZoom = limits[0]; maxZoom = limits[1]; zoom = 1.0.clamp(minZoom,maxZoom).toDouble();
         minEv = limits[2]; maxEv = limits[3]; ev = 0; flash = FlashMode.off; error = null;
       });
@@ -150,6 +154,9 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     final clock = Stopwatch()..start();
     var upright = false, tipping = false;
     var yaw = 0.0, lastGyro = 0, lastGravity = 0;
+    double travel = 0;
+    int? searchStart;
+    double searchOrigin = 0;
     var rotationSpeed = 0.0;
     final gravity = accelerometerEventStream(samplingPeriod: const Duration(milliseconds: 60)).listen((e) {
       lastGravity = clock.elapsedMilliseconds;
@@ -158,7 +165,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     final gyro = gyroscopeEventStream(samplingPeriod: const Duration(milliseconds: 30)).listen((e) {
       final now = clock.elapsedMicroseconds;
       final dt = (now-lastGyro)/1000000;
-      if (lastGyro != 0 && dt < .2) yaw += e.y * dt;
+      if (lastGyro != 0 && dt < .2) { yaw += e.y * dt; travel += (e.y * dt).abs(); }
       lastGyro = now;
       rotationSpeed = e.y.abs();
       if (e.x.abs() > .85 || e.z.abs() > .85) tipping = true;
@@ -215,9 +222,15 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
         }
         if (best == null) {
           centered = 0;
+          if (searchStart == null) { searchStart = clock.elapsedMilliseconds; searchOrigin = travel; }
+          if (clock.elapsedMilliseconds - searchStart >= 10000 || travel-searchOrigin >= 2*math.pi) {
+            endMessage = 'Căutare terminată · 10 secunde sau o rotație completă.'; break;
+          }
           if (++missed >= 8) { target = null; firstYaw = null; previousError = null; pulses = 0; }
-          status('Caut o persoană în cadru.');
+          status('Caut persoana · până la 10 s sau 360°');
+          await HapticFeedback.heavyImpact();
         } else {
+          searchStart = null;
           target = best;
           missed = 0;
           final offset = (best.dx-.5).abs();
@@ -293,6 +306,12 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
         dial('Zoom ×',zoom,minZoom,maxZoom,(v)=>zoom=v,(c,v)=>c.setZoomLevel(v)),
         dial('EV',ev,minEv,maxEv,(v)=>ev=v,(c,v) async { final actual=await c.setExposureOffset(v); if(mounted) setState(()=>ev=actual); }),
         Wrap(alignment:WrapAlignment.center,children:[
+          IconButton(tooltip:'Schimbă camera frontală/spate', icon:const Icon(Icons.flip_camera_ios), onPressed: !canFlip || busy || recording ? null : () async {
+            final token = ++generation;
+            setState(() { camera = null; direction = direction == CameraLensDirection.front ? CameraLensDirection.back : CameraLensDirection.front; });
+            await c.dispose();
+            if (mounted && generation == token) await open();
+          }),
           DropdownButton<int>(value:delay,items:[for(final s in [0,3,5,10]) DropdownMenuItem(value:s,child:Text(s==0?'Imediat':'Timer ${s}s'))],
             onChanged: busy || recording ? null : (v){HapticFeedback.selectionClick(); setState(()=>delay=v!);}),
           DropdownButton<FlashMode>(value:flash,items:[for(final f in FlashMode.values) DropdownMenuItem(value:f,child:Text('Flash ${f.name}'))],
