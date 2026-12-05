@@ -67,3 +67,75 @@ workflows:
         submit_to_app_store: false
 # Monetized AI release intentionally has no auto-publish workflow yet. It requires
 # a deployed, tested backend, verified store products and approved cost allowance.
+
+
+  glaw-verify-internal-1017:
+    name: Glaw 1017 internal TestFlight verification
+    instance_type: mac_mini_m2
+    max_build_duration: 10
+    integrations:
+      app_store_connect: XStarCadAppStore
+    scripts:
+      - name: Verify and assign existing Glaw build to Owner Testing
+        script: |
+          set -eu
+          python3 -m venv /tmp/glaw-asc-verify
+          /tmp/glaw-asc-verify/bin/pip install --quiet PyJWT cryptography
+          /tmp/glaw-asc-verify/bin/python - <<'PY'
+          import json, os, time, urllib.parse, urllib.request, urllib.error
+          import jwt
+
+          app_id = "6830363430"
+          version = "1017"
+          expected_group = "Glaw Photo Creator X - Owner Testing"
+          token = jwt.encode(
+              {"iss": os.environ["APP_STORE_CONNECT_ISSUER_ID"],
+               "iat": int(time.time()), "exp": int(time.time()) + 600,
+               "aud": "appstoreconnect-v1"},
+              os.environ["APP_STORE_CONNECT_PRIVATE_KEY"].replace("\\n", "\n"),
+              algorithm="ES256",
+              headers={"kid": os.environ["APP_STORE_CONNECT_KEY_IDENTIFIER"], "typ": "JWT"},
+          )
+
+          def api(path, params=None, payload=None):
+              url = "https://api.appstoreconnect.apple.com" + path
+              if params:
+                  url += "?" + urllib.parse.urlencode(params)
+              headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+              req = urllib.request.Request(url, headers=headers,
+                  data=json.dumps(payload).encode() if payload is not None else None,
+                  method="POST" if payload is not None else "GET")
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      data = response.read()
+                      return json.loads(data) if data else {}
+              except urllib.error.HTTPError as error:
+                  raise SystemExit(f"Apple API request failed: HTTP {error.code} ({path})")
+
+          app = api("/v1/apps/" + app_id)["data"]["attributes"]
+          if app.get("bundleId") != "com.radioonlinepro.player":
+              raise SystemExit("Unexpected bundle identifier; stopped.")
+          builds = api("/v1/builds", {"filter[app]": app_id, "filter[version]": version, "limit": 20})["data"]
+          if len(builds) != 1:
+              raise SystemExit("Expected exactly one Glaw build 1017.")
+          build = builds[0]
+          attrs = build["attributes"]
+          print("Glaw build:", attrs["version"], "processing:", attrs.get("processingState"), "expired:", attrs.get("expired"))
+          if attrs.get("processingState") != "VALID" or attrs.get("expired") is not False:
+              raise SystemExit("Build is not valid for internal testing yet.")
+          groups = api("/v1/betaGroups", {"filter[app]": app_id, "filter[name]": expected_group, "limit": 200})["data"]
+          matches = [g for g in groups if g["attributes"].get("name") == expected_group and g["attributes"].get("isInternalGroup") is True]
+          if len(matches) != 1:
+              raise SystemExit("Exact internal group was not uniquely identified.")
+          group_id = matches[0]["id"]
+          build_id = build["id"]
+          relation = "/v1/builds/" + build_id + "/relationships/betaGroups"
+          def assigned():
+              return any(g["id"] == group_id for g in api(relation, {"limit": 200})["data"])
+          if not assigned():
+              api(relation, payload={"data": [{"type": "betaGroups", "id": group_id}]})
+          if not assigned():
+              raise SystemExit("Apple did not confirm group assignment.")
+          detail = api("/v1/builds/" + build_id + "/buildBetaDetail")["data"]["attributes"]
+          print("CONFIRMED:", expected_group, "build", version, "internal state:", detail.get("internalBuildState"))
+          PY
