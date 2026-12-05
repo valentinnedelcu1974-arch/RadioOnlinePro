@@ -15,6 +15,7 @@ import 'config.dart';
 import 'filters.dart';
 import 'onboarding.dart';
 import 'paywall.dart';
+import 'premium.dart';
 import 'settings.dart';
 import 'pro_studio.dart';
 import 'avatar_studio.dart';
@@ -33,8 +34,19 @@ class Glow43App extends StatelessWidget {
     theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF1749BC),brightness:Brightness.light),scaffoldBackgroundColor:const Color(0xFFF9FAFF),useMaterial3:true),
     darkTheme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFFCF67FA),brightness:Brightness.dark),
       scaffoldBackgroundColor:Colors.black,useMaterial3:true),
-    home:onboarded?const EditorPage():OnboardingPage(onDone:(ctx)=>Navigator.of(ctx).pushReplacement(
+    home:premiumRelease ? _PremiumHome(onboarded:onboarded) : onboarded?const EditorPage():OnboardingPage(onDone:(ctx)=>Navigator.of(ctx).pushReplacement(
       MaterialPageRoute<void>(builder:(_)=>const EditorPage()))));
+}
+class _PremiumHome extends StatefulWidget {
+  final bool onboarded;
+  const _PremiumHome({required this.onboarded});
+  @override State<_PremiumHome> createState() => _PremiumHomeState();
+}
+class _PremiumHomeState extends State<_PremiumHome> {
+  late bool onboarded = widget.onboarded;
+  @override Widget build(BuildContext context) => PremiumGate(child: onboarded
+    ? const EditorPage()
+    : OnboardingPage(onDone: (_) => setState(() => onboarded = true)));
 }
 class EditorPage extends StatefulWidget {
   const EditorPage({super.key});
