@@ -35,7 +35,7 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
         }
         guard let device = engine else { return }
         try device.start()
-        let duration = min(1.285, 0.035 + Double(level) * 0.00025)
+        let duration = min(2.535, 0.035 + Double(level) * 0.00025)
         let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
           CHHapticEventParameter(parameterID: .hapticIntensity, value: min(1, Float(level) / 100)),
           CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9)
