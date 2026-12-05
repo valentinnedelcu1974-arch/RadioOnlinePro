@@ -108,6 +108,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     }
   });
 
+  int pulseLevel = 100;
   bool following = false;
   String followStatus = '';
   int followSession = 0;
@@ -149,7 +150,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
       Uint8List? previousFrame;
       int motionFrames = 0;
       bool withinLimit() => searchStart == null ||
-          (clock.elapsedMilliseconds - searchStart < 10000 && travel < 2 * math.pi);
+          (clock.elapsedMilliseconds - searchStart < 20000 && travel < 2 * math.pi);
       while (active() && clock.elapsed.inSeconds < 60 && withinLimit()) {
         if (tipping) { endMessage = 'Urmărire oprită la mișcarea telefonului.'; break; }
         if (!upright || lastGyro == 0 || clock.elapsedMilliseconds-lastGravity > 500 ||
@@ -205,15 +206,12 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
           endMessage = 'Fotografie salvată în Poze.';
           break;
         }
-        status('Căutare · maximum 10 s sau 360°');
-        for (var pulse = 0; pulse < 3 && active() && upright && !tipping && withinLimit(); pulse++) {
-          if ((clock.elapsedMilliseconds - searchStart) ~/ 800 % 2 == 0) {
-            await HapticFeedback.mediumImpact();
-          } else {
-            await HapticFeedback.heavyImpact();
-          }
-          await Future<void>.delayed(const Duration(milliseconds: 55));
+        status('Căutare · maximum 20 s sau 360°');
+        // Reserve the entire burst before the deadline.
+        if (20000 - (clock.elapsedMilliseconds - searchStart) >= 165) {
+          await const MethodChannel('glaw/portrait').invokeMethod<void>('searchPulse', pulseLevel);
         }
+        await Future<void>.delayed(Duration(milliseconds: 260 - pulseLevel ~/ 6));
       }
       if (!withinLimit() && endMessage == 'Urmărire oprită.') endMessage = 'Căutare încheiată · limita atinsă.';
     } finally {
@@ -250,6 +248,10 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
             if (active.value.focusPointSupported) await active.setFocusPoint(point);
             if (active.value.exposurePointSupported) await active.setExposurePoint(point);
           }),child: Stack(fit: StackFit.expand,children: [CameraPreview(c),if(countdown > 0) Center(child: Text('$countdown',style: const TextStyle(fontSize:64,color:Colors.white)))])))))),
+        DropdownButton<int>(value: pulseLevel,
+          items: [for (final level in [50,100,150,200,250,300,400,500])
+            DropdownMenuItem(value: level, child: Text('Profil vibrație · $level%'))],
+          onChanged: busy ? null : (level) { if (level != null) setState(() => pulseLevel = level); }),
         if (followStatus.isNotEmpty) Text(followStatus, textAlign: TextAlign.center),
         TextButton.icon(icon: Icon(following ? Icons.stop_circle : Icons.person_search),
           label: Text(following ? 'Oprește urmărirea' : 'Persoană sau mișcare · foto automat'),
