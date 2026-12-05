@@ -1,3 +1,5 @@
+import CoreHaptics
+import AVFoundation
 import Flutter
 import UIKit
 import Vision
@@ -6,11 +8,43 @@ import CoreVideo
 
 // Local-only Vision processing. Results and face landmarks are never uploaded or persisted.
 final class GlawPortraitPlugin: NSObject, FlutterPlugin {
+  private var engine: CHHapticEngine?
+  private var pulsePlayer: CHHapticPatternPlayer?
+
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "glaw/portrait", binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(GlawPortraitPlugin(), channel: channel)
   }
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "searchPulse", let level = call.arguments as? Int {
+      do {
+        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else {
+          result(FlutterError(code: "HAPTICS", message: "Vibrațiile nu sunt disponibile.", details: nil)); return
+        }
+        if engine == nil {
+          try AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(true)
+          let device = try CHHapticEngine()
+          device.playsHapticsOnly = true
+          device.isAutoShutdownEnabled = true
+          engine = device
+        }
+        guard let device = engine else { return }
+        try device.start()
+        let duration = min(0.16, 0.035 + Double(level) * 0.00025)
+        let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
+          CHHapticEventParameter(parameterID: .hapticIntensity, value: min(1, Float(level) / 100)),
+          CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9)
+        ], relativeTime: 0, duration: duration)
+        let pattern = try CHHapticPattern(events: [event], parameters: [])
+        pulsePlayer = try device.makePlayer(with: pattern)
+        try pulsePlayer?.start(atTime: CHHapticTimeImmediate)
+        result(nil)
+      } catch {
+        engine = nil
+        result(FlutterError(code: "HAPTICS", message: error.localizedDescription, details: nil))
+      }
+      return
+    }
     if call.method == "locatePeople" {
       guard let args = call.arguments as? [String: Any],
             let pixels = args["gray"] as? FlutterStandardTypedData,
