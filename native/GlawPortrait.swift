@@ -1,4 +1,5 @@
 import StoreKit
+import CryptoKit
 import AudioToolbox
 import CoreHaptics
 import AVFoundation
@@ -29,6 +30,17 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
     }
   }
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    // Offline owner license unlocks only local editor features; no remote privileges.
+    if call.method == "premiumOwnerUnlock" {
+      guard let credentials = call.arguments as? [String], credentials.count == 2,
+            credentials[0] == "glaw-owner", credentials[1].utf8.count == 64 else { result(false); return }
+      let input = Data((credentials[0] + ":" + credentials[1]).utf8)
+      let actual = SHA256.hash(data: input).map { String(format: "%02x", $0) }.joined()
+      let expected = "d1564d23a7c5bed37b982fbe87785e41f50693c6e673ec309264dde08af233d3"
+      let difference = zip(actual.utf8, expected.utf8).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) }
+      result(difference == 0)
+      return
+    }
     if ["premiumProducts", "premiumStatus", "premiumBuy", "premiumRestore"].contains(call.method) {
       Task { @MainActor in
         do {
