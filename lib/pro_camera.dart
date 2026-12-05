@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'filters.dart';
+import 'settings.dart';
 import 'dart:math' as math;
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:camera/camera.dart';
@@ -14,6 +18,103 @@ class ProCamera extends StatefulWidget {
 
 class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   bool english = true;
+  bool review = true, album = false, tactile = true, levelOverlay = false, remember = false;
+  int gridCount = 3, liveLook = 0;
+  Color cameraAccent = const Color(0xFF1749BC);
+  late final levelEvents = accelerometerEventStream(samplingPeriod: const Duration(milliseconds: 100));
+  Future<void> savePhoto(String path) async {
+    await Gal.putImage(path, album: album ? 'Glaw Photo Creator X' : null);
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now();
+    final day = DateTime(now.year,now.month,now.day).toIso8601String();
+    final days = prefs.getStringList('glaw.days') ?? [];
+    if (!days.contains(day)) days.add(day);
+    await prefs.setStringList('glaw.days',days);
+    await prefs.setInt('glaw.shutter',(prefs.getInt('glaw.shutter') ?? 0)+1);
+    if (!prefs.containsKey('glaw.first')) await prefs.setString('glaw.first',day.substring(0,10));
+  }
+  Future<void> loadPreferences() async {
+    final p = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      remember = p.getBool('glaw.remember') ?? false;
+      if (remember) {
+        review = p.getBool('glaw.review') ?? true;
+        album = p.getBool('glaw.album') ?? false;
+        tactile = p.getBool('glaw.tactile') ?? true;
+        sound = p.getBool('glaw.sound') ?? true;
+        grid = p.getBool('glaw.grid') ?? true;
+        levelOverlay = p.getBool('glaw.level') ?? false;
+        gridCount = p.getInt('glaw.gridCount') ?? 3;
+        liveLook = (p.getInt('glaw.look') ?? 0).clamp(0,looks.length-1);
+        cameraAccent = Color(p.getInt('glaw.accent') ?? 0xFF1749BC);
+      }
+    });
+  }
+  Future<void> savePreferences() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('glaw.remember',remember);
+    await p.setBool('glaw.review',review);
+    await p.setBool('glaw.album',album);
+    await p.setBool('glaw.tactile',tactile);
+    await p.setBool('glaw.sound',sound);
+    await p.setBool('glaw.grid',grid);
+    await p.setBool('glaw.level',levelOverlay);
+    await p.setInt('glaw.gridCount',gridCount);
+    await p.setInt('glaw.look',liveLook);
+    await p.setInt('glaw.accent',cameraAccent.toARGB32());
+  }
+  Future<void> studioMenu(BuildContext context) async {
+    final p = await SharedPreferences.getInstance();
+    if (!context.mounted || !mounted) return;
+    final days = (p.getStringList('glaw.days') ?? []).map(DateTime.parse).toList()..sort();
+    int best = 0, streak = 0;
+    DateTime? previous;
+    for (final d in days) {
+      streak = previous != null && d.difference(previous).inHours >= 23 && d.difference(previous).inHours <= 25 ? streak+1 : 1;
+      best = math.max(best,streak);
+      previous = d;
+    }
+    final now = DateTime.now();
+    if (previous == null || DateTime(now.year,now.month,now.day).difference(previous).inHours > 25) streak = 0;
+    await showModalBottomSheet<void>(context: context,isScrollControlled:true,showDragHandle:true,builder:(sheet) => StatefulBuilder(builder:(ctx,refresh) {
+      void change(VoidCallback action) { setState(action); refresh((){}); }
+      Widget toggle(String label,bool value,ValueChanged<bool> fn) => SwitchListTile(title:Text(label),value:value,onChanged:(v)=>change(()=>fn(v)));
+      Widget section(String title,List<Widget> children) => Card(child:ExpansionTile(title:Text(title,style:const TextStyle(fontWeight:FontWeight.bold)),children:children));
+      return SafeArea(child:FractionallySizedBox(heightFactor:.88,child:ListView(padding:const EdgeInsets.all(16),children:[
+        Text('Glaw Studio',style:Theme.of(ctx).textTheme.headlineMedium),
+        section(tr('Personalizare','Customize'),[
+          Wrap(spacing:12,children:[for(final color in [const Color(0xFF1749BC),const Color(0xFFD82436),const Color(0xFF008577),const Color(0xFF7E57C2),const Color(0xFFB8860B)]) IconButton(icon:Icon(cameraAccent==color?Icons.check_circle:Icons.circle,color:color),onPressed:()=>change(()=>cameraAccent=color))]),
+        ]),
+        section(tr('Stiluri în vizor','Viewfinder styles'),[
+          Text(tr('Previzualizare color. Originalul este salvat integral.','Color preview. The full original is saved.')),
+          for(var i=0;i<looks.length;i++) ListTile(title:Text(looks[i].name),trailing:liveLook==i?const Icon(Icons.check):null,onTap:()=>change(()=>liveLook=i)),
+        ]),
+        section(tr('Captură','Capture'),[
+          toggle(tr('Album dedicat','Dedicated photo album'),album,(v)=>album=v),
+          toggle(tr('Deschide editorul după fotografie','Open editor after photo'),review,(v)=>review=v),
+          ListTile(title:Text(tr('Rezoluție maximă disponibilă','Maximum available resolution')),subtitle:Text(camera?.value.previewSize.toString() ?? '')),
+        ]),
+        section(tr('Comenzi','Controls'),[
+          toggle(tr('Sunete','Sounds'),sound,(v)=>sound=v),
+          toggle(tr('Feedback tactil','Haptic feedback'),tactile,(v)=>tactile=v),
+          toggle(tr('Grilă','Grid'),grid,(v)=>grid=v),
+          ListTile(title:Text(tr('Tip grilă','Grid type')),trailing:DropdownButton<int>(value:gridCount,items:[for(final n in [2,3,4]) DropdownMenuItem(value:n,child:Text('$n × $n'))],onChanged:(v){if(v!=null)change(()=>gridCount=v);})),
+          toggle(tr('Nivel','Level'),levelOverlay,(v)=>levelOverlay=v),
+          toggle(tr('Păstrează preferințele','Preserve preferences'),remember,(v)=>remember=v),
+        ]),
+        section(tr('Statistici și realizări','Stats & achievements'),[
+          for(final row in [[tr('Prima fotografie','First photo'),p.getString('glaw.first') ?? '—'],[tr('Fotografii','Shutter count'),'${p.getInt('glaw.shutter') ?? 0}'],[tr('Zile cu fotografii','Photo days'),'${days.length}'],[tr('Serie curentă','Current streak'),'$streak'],[tr('Record','Best streak'),'$best']]) ListTile(title:Text(row[0]),trailing:Text(row[1])),
+          if((p.getInt('glaw.shutter') ?? 0)>=1) ListTile(leading:const Icon(Icons.emoji_events),title:Text(tr('Prima fotografie','First shot'))),
+          if((p.getInt('glaw.shutter') ?? 0)>=100) ListTile(leading:const Icon(Icons.emoji_events),title:const Text('100 photos')),
+        ]),
+        section(tr('Ghid','Guide'),[ListTile(title:Text(tr('Atinge vizorul pentru focalizare. Deschide Reglaje pentru zoom, EV și scanare.','Tap the viewfinder to focus. Open Controls for zoom, EV and scanning.')))]),
+        ListTile(leading:const Icon(Icons.support_agent),title:Text(tr('Suport și confidențialitate','Support & privacy')),onTap:()=>showSettings(sheet)),
+        ListTile(leading:const Icon(Icons.language),title:Text(tr('Website','Website')),onTap:()=>launchUrl(Uri.parse('https://ienergy-idata.com'),mode:LaunchMode.externalApplication)),
+      ])));
+    }));
+    await savePreferences();
+  }
   bool? nightOverride;
   bool toolsOpen = false, grid = true, sound = true;
   Future<void> shutterSound() async { if (sound) await const MethodChannel('glaw/portrait').invokeMethod<void>('cameraClick'); }
@@ -33,6 +134,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     super.initState();
     english = WidgetsBinding.instance.platformDispatcher.locale.languageCode != 'ro';
     WidgetsBinding.instance.addObserver(this);
+    loadPreferences();
     open();
   }
 
@@ -90,7 +192,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   }
 
   Future<void> capture(bool video) => perform((c) async {
-    HapticFeedback.mediumImpact();
+    if (tactile) HapticFeedback.mediumImpact();
     if (recording) {
       final movie = await c.stopVideoRecording();
       if (mounted) setState(() => recording = false);
@@ -112,8 +214,8 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     } else {
       await shutterSound();
       final photo = await c.takePicture();
-      await Gal.putImage(photo.path);
-      if (mounted && c == camera) Navigator.pop(context, photo.path);
+      await savePhoto(photo.path);
+      if (mounted && c == camera && review) Navigator.pop(context, photo.path);
     }
   });
 
@@ -223,7 +325,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
             endMessage = tr('Filmarea a început. Apasă Stop pentru salvare.','Recording started. Press Stop to save.');
           } else {
             final photo = await c.takePicture();
-            await Gal.putImage(photo.path);
+            await savePhoto(photo.path);
             endMessage = tr('Fotografie salvată în Poze.','Photo saved to Photos.');
           }
           break;
@@ -256,7 +358,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     if (max <= min) return const SizedBox.shrink();
     return Row(children: [SizedBox(width: 92,child: Text('$label ${value.toStringAsFixed(2)}')), Expanded(child: Slider(
       value: value.clamp(min,max).toDouble(), min: min, max: max, divisions: 100,
-      onChanged: busy ? null : (v) { HapticFeedback.selectionClick(); setState(() => preview(v)); },
+      onChanged: busy ? null : (v) { if (tactile) HapticFeedback.selectionClick(); setState(() => preview(v)); },
       onChangeEnd: (v) => perform((c) => apply(c,v)),
     ))]);
   }
@@ -265,18 +367,18 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final c = camera;
     final night = nightOverride ?? WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
-    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF1749BC), brightness: night ? Brightness.dark : Brightness.light);
-    return Theme(data: ThemeData(colorScheme: scheme, scaffoldBackgroundColor: night ? Colors.black : const Color(0xFFF9FAFF), useMaterial3: true), child: Scaffold(appBar: AppBar(title: const Text('Glaw Pro Camera'), actions: [IconButton(tooltip: 'Day / Night', icon: Icon(night ? Icons.light_mode : Icons.dark_mode), onPressed: () => setState(() => nightOverride = !night)), TextButton(onPressed: busy || recording ? null : () { setState(() { english = !english; followStatus = ''; }); }, child: Text(english ? 'RO' : 'EN'))]),body: SafeArea(child: c == null
+    final scheme = ColorScheme.fromSeed(seedColor: cameraAccent, brightness: night ? Brightness.dark : Brightness.light);
+    return Theme(data: ThemeData(colorScheme: scheme, scaffoldBackgroundColor: night ? Colors.black : const Color(0xFFF9FAFF), useMaterial3: true), child: Scaffold(appBar: AppBar(title: const Text('Glaw Pro Camera'), actions: [IconButton(tooltip: 'Glaw Studio', icon: const Icon(Icons.settings), onPressed: busy || recording ? null : () => studioMenu(context)), IconButton(tooltip: 'Day / Night', icon: Icon(night ? Icons.light_mode : Icons.dark_mode), onPressed: () => setState(() => nightOverride = !night)), TextButton(onPressed: busy || recording ? null : () { setState(() { english = !english; followStatus = ''; }); }, child: Text(english ? 'RO' : 'EN'))]),body: SafeArea(child: c == null
       ? Center(child: error == null ? const CircularProgressIndicator() : Text(error!))
       : Column(children: [
         Expanded(child: Center(child: AspectRatio(aspectRatio: MediaQuery.orientationOf(context) == Orientation.portrait ? 1/c.value.aspectRatio : c.value.aspectRatio,
           child: LayoutBuilder(builder: (_,size) => GestureDetector(onTapDown: (tap) => perform((active) async {
             final point = Offset(tap.localPosition.dx / size.maxWidth,tap.localPosition.dy / size.maxHeight);
-            HapticFeedback.selectionClick();
+            if (tactile) HapticFeedback.selectionClick();
             if (active.value.focusPointSupported) await active.setFocusPoint(point);
             if (active.value.exposurePointSupported) await active.setExposurePoint(point);
-          }),child: Stack(fit: StackFit.expand,children: [CameraPreview(c), if(grid) const IgnorePointer(child: CustomPaint(painter: CameraGrid())), if(countdown > 0) Center(child: Text('$countdown',style: const TextStyle(fontSize:64,color:Colors.white)))])))))),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [IconButton(icon: Icon(grid ? Icons.grid_on : Icons.grid_off), onPressed: () => setState(() => grid = !grid)), IconButton(icon: Icon(sound ? Icons.volume_up : Icons.volume_off), onPressed: () => setState(() => sound = !sound)), FilledButton.tonalIcon(icon: Icon(toolsOpen ? Icons.expand_more : Icons.tune), label: Text(tr('Reglaje','Controls')), onPressed: () { HapticFeedback.selectionClick(); setState(() => toolsOpen = !toolsOpen); })]),
+          }),child: Stack(fit: StackFit.expand,children: [ColorFiltered(colorFilter: ColorFilter.matrix(blendedMatrix(liveLook,1)),child: CameraPreview(c)), if(grid) IgnorePointer(child: CustomPaint(painter: CameraGrid(gridCount))), if(levelOverlay) IgnorePointer(child: Center(child: StreamBuilder<AccelerometerEvent>(stream:levelEvents,builder:(_,snapshot) { final e = snapshot.data; final angle = e == null ? 0.0 : math.atan2(e.x,e.y.abs()); return Transform.rotate(angle:angle,child:Container(width:110,height:3,color:angle.abs()<.04?Colors.greenAccent:Colors.white)); }))), if(countdown > 0) Center(child: Text('$countdown',style: const TextStyle(fontSize:64,color:Colors.white)))])))))),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [IconButton(icon: Icon(grid ? Icons.grid_on : Icons.grid_off), onPressed: () => setState(() => grid = !grid)), IconButton(icon: Icon(sound ? Icons.volume_up : Icons.volume_off), onPressed: () => setState(() => sound = !sound)), FilledButton.tonalIcon(icon: Icon(toolsOpen ? Icons.expand_more : Icons.tune), label: Text(tr('Reglaje','Controls')), onPressed: () { if (tactile) HapticFeedback.selectionClick(); setState(() => toolsOpen = !toolsOpen); })]),
         if (toolsOpen) Flexible(child: SingleChildScrollView(child: Column(children: [Wrap(alignment: WrapAlignment.center, spacing: 12, children: [DropdownButton<int>(value: pulseLevel,
           items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200,1500,2000,2500,3000,3500,4000,4500,5000, for (int level = 5500; level <= 20000; level += 500) level])
             DropdownMenuItem(value: level, child: Text(tr('Profil vibrație · $level%','Vibration profile · $level%')))],
@@ -304,9 +406,9 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
             if (mounted && generation == token) await open();
           }),
           DropdownButton<int>(value:delay,items:[for(final s in [0,3,5,10]) DropdownMenuItem(value:s,child:Text(s==0?tr('Imediat','Now'):'Timer ${s}s'))],
-            onChanged: busy || recording ? null : (v){HapticFeedback.selectionClick(); setState(()=>delay=v!);}),
+            onChanged: busy || recording ? null : (v){if (tactile) HapticFeedback.selectionClick(); setState(()=>delay=v!);}),
           DropdownButton<FlashMode>(value:flash,items:[for(final f in FlashMode.values) DropdownMenuItem(value:f,child:Text('Flash ${f.name}'))],
-            onChanged: busy ? null : (v)=>perform((c) async {HapticFeedback.selectionClick();await c.setFlashMode(v!);if(mounted)setState(()=>flash=v);})),
+            onChanged: busy ? null : (v)=>perform((c) async {if (tactile) HapticFeedback.selectionClick();await c.setFlashMode(v!);if(mounted)setState(()=>flash=v);})),
           IconButton(tooltip:tr('Căutare prin vibrație · foto automat','Vibration scan · auto photo'),icon:const Icon(Icons.screen_rotation),onPressed:busy || recording ? null : followPerson),
           IconButton.filled(tooltip:tr('Foto','Photo'),style: IconButton.styleFrom(backgroundColor: const Color(0xFFD82436), foregroundColor: Colors.white, minimumSize: const Size(70,70)),icon:const Icon(Icons.camera_alt,size:32),onPressed:busy || recording?null:()=>capture(false)),
           IconButton(tooltip:recording?'Stop':'Video',icon:Icon(recording?Icons.stop:Icons.videocam),onPressed:busy?null:()=>capture(true)),
@@ -316,13 +418,15 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
 }
 
 class CameraGrid extends CustomPainter {
-  const CameraGrid();
+  final int count;
+  const CameraGrid(this.count);
   @override void paint(Canvas canvas, Size size) {
     final pen = Paint()..color = const Color(0x77FFFFFF)..strokeWidth = 1;
-    for (final f in [1/3, 2/3]) {
+    for (var i=1;i<count;i++) {
+      final f = i/count;
       canvas.drawLine(Offset(size.width*f,0),Offset(size.width*f,size.height),pen);
       canvas.drawLine(Offset(0,size.height*f),Offset(size.width,size.height*f),pen);
     }
   }
-  @override bool shouldRepaint(CameraGrid oldDelegate) => false;
+  @override bool shouldRepaint(CameraGrid oldDelegate) => count != oldDelegate.count;
 }
