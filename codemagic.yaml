@@ -121,3 +121,54 @@ workflows:
         script: flutter build ios --simulator --debug --dart-define=GLAW_PREMIUM=true
     artifacts:
       - build/ios/iphonesimulator/*.app
+
+  glaw-premium-testflight:
+    name: Glaw Premium signed TestFlight (requires verified owner service)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: XStarCadAppStore
+    environment:
+      flutter: stable
+      xcode: 26.2
+      cocoapods: default
+      groups:
+        - glaw_premium_owner
+      ios_signing:
+        provisioning_profiles:
+          - radio43_codemagic_appstore
+        certificates:
+          - xstarcad_existing_distribution
+    scripts:
+      - name: Require actual owner service
+        script: |
+          set -eu
+          python3 - <<'PY'
+          import os, urllib.parse
+          url=urllib.parse.urlparse(os.environ.get("GLAW_OWNER_AUTH_URL",""))
+          assert url.scheme=="https" and url.netloc and url.path=="/owner/login" and not url.username and not url.query, "Owner service must be deployed and verified"
+          PY
+      - name: Generate project and validate
+        script: |
+          set -eu
+          flutter create --empty --platforms=ios --project-name glowup --org com.radioonlinepro --no-pub .
+          python3 scripts/configure_ios.py
+          flutter pub get
+          dart run flutter_launcher_icons
+          flutter analyze --no-fatal-infos
+          flutter test
+          node --test worker/test.js
+      - name: Sign and build Premium
+        script: |
+          set -eu
+          xcode-project use-profiles
+          LATEST=$(app-store-connect get-latest-testflight-build-number 6830363430)
+          [[ "$LATEST" =~ ^[0-9]+$ ]]
+          flutter build ipa --release --build-name=1.0 --build-number=$((LATEST + 1)) --dart-define=GLAW_PREMIUM=true --dart-define=GLAW_OWNER_AUTH_URL="$GLAW_OWNER_AUTH_URL" --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
