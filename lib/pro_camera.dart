@@ -109,6 +109,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   });
 
   int pulseLevel = 100;
+  int scanSeconds = 20;
   bool following = false;
   String followStatus = '';
   int followSession = 0;
@@ -150,7 +151,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
       Uint8List? previousFrame;
       int motionFrames = 0;
       bool withinLimit() => searchStart == null ||
-          (clock.elapsedMilliseconds - searchStart < 20000 && travel < 2 * math.pi);
+          (clock.elapsedMilliseconds - searchStart < scanSeconds * 1000 && travel < 2 * math.pi);
       while (active() && clock.elapsed.inSeconds < 60 && withinLimit()) {
         if (tipping) { endMessage = 'Urmărire oprită la mișcarea telefonului.'; break; }
         if (!upright || lastGyro == 0 || clock.elapsedMilliseconds-lastGravity > 500 ||
@@ -196,6 +197,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
         final fraction = sampled == 0 ? 0.0 : changed / sampled;
         motionFrames = fraction > .015 && fraction < .40 ? motionFrames + 1 : 0;
         if ((boxes?.isNotEmpty ?? false) || motionFrames >= 2) {
+          await const MethodChannel('glaw/portrait').invokeMethod<void>('stopSearchPulse');
           status('Subiect detectat · declanșare');
           await Future<void>.delayed(const Duration(milliseconds: 220));
           if (!active() || tipping || !upright) break;
@@ -206,16 +208,17 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
           endMessage = 'Fotografie salvată în Poze.';
           break;
         }
-        status('Căutare · maximum 20 s sau 360°');
+        status('Căutare · maximum $scanSeconds s sau 360°');
         // Reserve the entire burst before the deadline.
-        if (20000 - (clock.elapsedMilliseconds - searchStart) >= 165) {
+        if (scanSeconds * 1000 - (clock.elapsedMilliseconds - searchStart) >= (35 + pulseLevel / 4).ceil() + 5) {
           await const MethodChannel('glaw/portrait').invokeMethod<void>('searchPulse', pulseLevel);
         }
-        await Future<void>.delayed(Duration(milliseconds: 260 - pulseLevel ~/ 6));
+        await Future<void>.delayed(Duration(milliseconds: pulseLevel <= 500 ? 260 - pulseLevel ~/ 6 : (35 + pulseLevel / 4).ceil() + 12));
       }
       if (!withinLimit() && endMessage == 'Urmărire oprită.') endMessage = 'Căutare încheiată · limita atinsă.';
     } finally {
       pending = null;
+      await const MethodChannel('glaw/portrait').invokeMethod<void>('stopSearchPulse');
       await gravity.cancel();
       await gyro.cancel();
       try {
@@ -248,10 +251,12 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
             if (active.value.focusPointSupported) await active.setFocusPoint(point);
             if (active.value.exposurePointSupported) await active.setExposurePoint(point);
           }),child: Stack(fit: StackFit.expand,children: [CameraPreview(c),if(countdown > 0) Center(child: Text('$countdown',style: const TextStyle(fontSize:64,color:Colors.white)))])))))),
-        DropdownButton<int>(value: pulseLevel,
-          items: [for (final level in [50,100,150,200,250,300,400,500])
+        Wrap(alignment: WrapAlignment.center, spacing: 12, children: [DropdownButton<int>(value: pulseLevel,
+          items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200])
             DropdownMenuItem(value: level, child: Text('Profil vibrație · $level%'))],
           onChanged: busy ? null : (level) { if (level != null) setState(() => pulseLevel = level); }),
+          DropdownButton<int>(value: scanSeconds, items: [for (final seconds in [10, 20]) DropdownMenuItem(value: seconds, child: Text('Căutare · $seconds s'))], onChanged: busy ? null : (seconds) { if (seconds != null) setState(() => scanSeconds = seconds); }),
+        ]),
         if (followStatus.isNotEmpty) Text(followStatus, textAlign: TextAlign.center),
         TextButton.icon(icon: Icon(following ? Icons.stop_circle : Icons.person_search),
           label: Text(following ? 'Oprește urmărirea' : 'Persoană sau mișcare · foto automat'),
