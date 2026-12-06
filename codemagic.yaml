@@ -162,3 +162,32 @@ workflows:
         auth: integration
         submit_to_testflight: false
         submit_to_app_store: false
+
+  glaw-pulse-verify:
+    name: Glaw Pulse internal TestFlight verification
+    instance_type: mac_mini_m2
+    max_build_duration: 10
+    integrations:
+      app_store_connect: XStarCadAppStore
+    scripts:
+      - name: Confirm build 1032 and Owner Testing
+        script: |
+          set -eu
+          app-store-connect builds list --app-id 6830363430 --build-version-number 1032 --platform IOS --processing-state VALID --not-expired --json > /tmp/glaw-pulse-build.json
+          BUILD_ID=$(python3 - <<'PY'
+          import json
+          with open("/tmp/glaw-pulse-build.json") as source:
+              data = json.load(source)
+          if isinstance(data, dict):
+              data = data.get("data", [])
+          if len(data) != 1:
+              raise SystemExit("Expected one valid Glaw build 1032.")
+          build = data[0]
+          if str(build.get("attributes", build).get("version")) != "1032":
+              raise SystemExit("Unexpected build number.")
+          print(build["id"])
+          PY
+          )
+          app-store-connect beta-groups add-build "$BUILD_ID" --beta-group "Glaw Photo Creator X - Owner Testing"
+          app-store-connect builds beta-details "$BUILD_ID" --json
+          echo "Glaw 1032 assigned to Owner Testing."
