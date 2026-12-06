@@ -1,129 +1,6 @@
 workflows:
-  glow43-validation:
-    name: Glow43 photo editor validation
-    instance_type: mac_mini_m2
-    max_build_duration: 45
-    environment:
-      flutter: stable
-      xcode: 26.2
-      cocoapods: default
-    scripts:
-      - name: Generate native iOS project
-        script: |
-          set -eu
-          flutter create --empty --platforms=ios --project-name glowup --org com.radioonlinepro --no-pub .
-          python3 scripts/configure_ios.py
-          flutter pub get
-          dart run flutter_launcher_icons
-      - name: Analyze and test
-        script: |
-          set -eu
-          flutter analyze --no-fatal-infos
-          flutter test
-          node --test worker/test.js
-      - name: Build iPhone simulator app
-        script: flutter build ios --simulator --debug
-    artifacts:
-      - build/ios/iphonesimulator/*.app
-  glow43-testflight-preview:
-    name: Glow43 free local editor - TestFlight preview
-    instance_type: mac_mini_m2
-    max_build_duration: 60
-    integrations:
-      app_store_connect: XStarCadAppStore
-    environment:
-      flutter: stable
-      xcode: 26.2
-      cocoapods: default
-      ios_signing:
-        provisioning_profiles:
-          - radio43_codemagic_appstore
-        certificates:
-          - xstarcad_existing_distribution
-    scripts:
-      - name: Configure existing Apple identity
-        script: |
-          set -eu
-          flutter create --empty --platforms=ios --project-name glowup --org com.radioonlinepro --no-pub .
-          python3 scripts/configure_ios.py
-          flutter pub get
-          dart run flutter_launcher_icons
-          flutter analyze --no-fatal-infos
-          flutter test
-          node --test worker/test.js
-      - name: Sign and build
-        script: |
-          set -eu
-          xcode-project use-profiles
-          LATEST=$(app-store-connect get-latest-testflight-build-number 6830363430)
-          [[ "$LATEST" =~ ^[0-9]+$ ]]
-          flutter build ipa --release --build-name=1.0 --build-number=$((LATEST + 1)) --export-options-plist=/Users/builder/export_options.plist
-    artifacts:
-      - build/ios/ipa/*.ipa
-    publishing:
-      app_store_connect:
-        auth: integration
-        submit_to_testflight: false
-        submit_to_app_store: false
-# Monetized AI release intentionally has no auto-publish workflow yet. It requires
-# a deployed, tested backend, verified store products and approved cost allowance.
-
-
-  glaw-verify-internal-1017:
-    name: Glaw 1017 internal TestFlight verification
-    instance_type: mac_mini_m2
-    max_build_duration: 10
-    integrations:
-      app_store_connect: XStarCadAppStore
-    scripts:
-      - name: Verify and assign existing Glaw build to Owner Testing
-        script: |
-          set -eu
-          app-store-connect builds list --app-id 6830363430 --build-version-number 1017 --platform IOS --processing-state VALID --not-expired --json > /tmp/glaw-build.json
-          BUILD_ID=$(python3 - <<'PY'
-          import json
-          with open("/tmp/glaw-build.json") as source:
-              data = json.load(source)
-          if isinstance(data, dict):
-              data = data.get("data", [])
-          if len(data) != 1:
-              raise SystemExit("Expected exactly one valid Glaw build 1017.")
-          build = data[0]
-          if str(build.get("attributes", build).get("version")) != "1017":
-              raise SystemExit("Unexpected build number.")
-          print(build["id"])
-          PY
-          )
-          app-store-connect beta-groups add-build "$BUILD_ID" --beta-group "Glaw Photo Creator X - Owner Testing"
-          app-store-connect builds beta-details "$BUILD_ID" --json
-          echo "Glaw 1017 assigned using Apple API to Glaw Photo Creator X - Owner Testing."
-
-  glaw-premium-validation:
-    name: Glaw Premium 1030 validation (no upload)
-    instance_type: mac_mini_m2
-    max_build_duration: 45
-    environment:
-      flutter: stable
-      xcode: 26.2
-      cocoapods: default
-    scripts:
-      - name: Generate project and validate
-        script: |
-          set -eu
-          flutter create --empty --platforms=ios --project-name glowup --org com.radioonlinepro --no-pub .
-          python3 scripts/configure_ios.py
-          flutter pub get
-          dart run flutter_launcher_icons
-          flutter analyze --no-fatal-infos
-          flutter test
-          node --test worker/test.js
-      - name: Compile Premium simulator
-        script: flutter build ios --simulator --debug --dart-define=GLAW_PREMIUM=true
-    artifacts:
-      - build/ios/iphonesimulator/*.app
-
   glaw-premium-testflight:
-    name: Glaw App Store Premium - signed IPA and screenshots
+    name: Glaw Pulse public App Store release
     instance_type: mac_mini_m2
     max_build_duration: 60
     integrations:
@@ -148,27 +25,6 @@ workflows:
           flutter analyze --no-fatal-infos
           flutter test
           node --test worker/test.js
-      - name: Render actual iPhone screenshots on macOS
-        script: |
-          set -eu
-          flutter build ios --simulator --debug --dart-define=GLAW_PREMIUM=true --dart-define=GLAW_SCREENSHOT_MODE=true
-          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; devices=[x for v in d.values() for x in v if x.get("isAvailable")]; preferred=["iPhone 17 Pro Max","iPhone 16 Pro Max","iPhone 15 Pro Max"]; print(next(x["udid"] for n in preferred for x in devices if x["name"]==n))')
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl status_bar "$UDID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
-          xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
-          mkdir -p appstore-screenshots
-          for screen in premium editor avatar; do
-            xcrun simctl ui "$UDID" appearance light
-            SIMCTL_CHILD_GLAW_SCREEN="$screen" xcrun simctl launch --terminate-running-process "$UDID" com.radioonlinepro.player
-            sleep 7
-            xcrun simctl io "$UDID" screenshot "appstore-screenshots/${screen}-iphone.png"
-            sips -g pixelWidth -g pixelHeight "appstore-screenshots/${screen}-iphone.png"
-          done
-          xcrun simctl ui "$UDID" appearance dark
-          SIMCTL_CHILD_GLAW_SCREEN=editor xcrun simctl launch --terminate-running-process "$UDID" com.radioonlinepro.player
-          sleep 7
-          xcrun simctl io "$UDID" screenshot appstore-screenshots/editor-night-iphone.png
       - name: Sign and build Premium
         script: |
           set -eu
@@ -178,47 +34,9 @@ workflows:
           flutter build ipa --release --build-name=1.0 --build-number=$((LATEST + 1)) --dart-define=GLAW_PREMIUM=true  --export-options-plist=/Users/builder/export_options.plist
     artifacts:
       - build/ios/ipa/*.ipa
-      - appstore-screenshots/*.png
     publishing:
       app_store_connect:
         auth: integration
         submit_to_testflight: false
         submit_to_app_store: false
 
-  glaw-marketing-screenshots:
-    name: Glaw marketing screenshots (no upload)
-    instance_type: mac_mini_m2
-    max_build_duration: 30
-    environment:
-      flutter: stable
-      xcode: 26.2
-      cocoapods: default
-    scripts:
-      - name: Generate project
-        script: |
-          set -eu
-          flutter create --empty --platforms=ios --project-name glowup --org com.radioonlinepro --no-pub .
-          python3 scripts/configure_ios.py
-          flutter pub get
-          dart run flutter_launcher_icons
-      - name: Render distinct actual app screens
-        script: |
-          set -eu
-          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; devices=[x for v in d.values() for x in v if x.get("isAvailable")]; preferred=["iPhone 17 Pro Max","iPhone 16 Pro Max","iPhone 15 Pro Max"]; print(next(x["udid"] for n in preferred for x in devices if x["name"]==n))')
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl status_bar "$UDID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
-          mkdir -p appstore-screenshots
-          for screen in editor avatar; do
-            flutter build ios --simulator --debug --dart-define=GLAW_PREMIUM=true --dart-define=GLAW_SCREENSHOT_MODE=true --dart-define=GLAW_SCREEN=$screen
-            xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
-            for appearance in light dark; do
-              xcrun simctl ui "$UDID" appearance "$appearance"
-              xcrun simctl launch --terminate-running-process "$UDID" com.radioonlinepro.player
-              sleep 8
-              xcrun simctl io "$UDID" screenshot "appstore-screenshots/${screen}-${appearance}-iphone.png"
-              sips -g pixelWidth -g pixelHeight "appstore-screenshots/${screen}-${appearance}-iphone.png"
-            done
-          done
-    artifacts:
-      - appstore-screenshots/*.png
