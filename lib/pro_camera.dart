@@ -119,7 +119,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   bool toolsOpen = false, grid = true, sound = true;
   Future<void> shutterSound() async { if (sound) await const MethodChannel('glaw/portrait').invokeMethod<void>('cameraClick'); }
   String tr(String ro, String en) => english ? en : ro;
-  String rhythmLabel(String value) => english ? (const {'Continuu':'Continuous','Șoc dublu':'Double impact','Rafală':'Burst','Bătăi de inimă':'Heartbeat','Șoc triplu':'Triple impact','Alternant':'Alternating','Accelerat':'Accelerating','Staccato':'Staccato'}[value] ?? value) : value;
+  String rhythmLabel(String value) => english ? (const {'Continuu':'Continuous','Șoc dublu':'Double impact','Rafală':'Burst','Bătăi de inimă':'Heartbeat','Șoc triplu':'Triple impact','Alternant':'Alternating','Accelerat':'Accelerating','Staccato':'Staccato','Undă':'Wave','Impuls asimetric':'Asymmetric pulse','Pro Max':'Pro Max pulse'}[value] ?? value) : value;
   CameraController? camera;
   double zoom = 1, minZoom = 1, maxZoom = 1, ev = 0, minEv = 0, maxEv = 0;
   bool busy = false, recording = false;
@@ -221,6 +221,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
 
   String rhythm = 'Continuu';
   int pulseLevel = 100;
+  int scanDirection = 0; // 0: any measured direction, 1: right, -1: left
   int scanSeconds = 20;
   int scanAngle = 360;
   bool autoVideo = false;
@@ -243,9 +244,16 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     int? searchStart;
 
     var rotationSpeed = 0.0;
+    bool stopIssued = false;
+    void stopPulseNow() {
+      if (stopIssued) return;
+      stopIssued = true;
+      unawaited(const MethodChannel('glaw/portrait').invokeMethod<void>('stopSearchPulse').catchError((Object _) {}));
+    }
     final gravity = accelerometerEventStream(samplingPeriod: const Duration(milliseconds: 60)).listen((e) {
       lastGravity = clock.elapsedMilliseconds;
       upright = e.y.abs() > 8 && e.x.abs() < 3.2 && e.z.abs() < 3.2;
+      if (searchStart != null && !upright) stopPulseNow();
     }, onError: (Object _) { tipping = true; });
     final gyro = gyroscopeEventStream(samplingPeriod: const Duration(milliseconds: 30)).listen((e) {
       final now = clock.elapsedMicroseconds;
@@ -253,7 +261,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
       if (lastGyro != 0 && dt < .2) { yaw += e.y * dt; }
       lastGyro = now;
       rotationSpeed = e.y.abs();
-      if (e.x.abs() > .85 || e.z.abs() > .85) tipping = true;
+      if (e.x.abs() > .85 || e.z.abs() > .85) { tipping = true; stopPulseNow(); }
     }, onError: (Object _) { tipping = true; });
     Completer<CameraImage>? pending;
     Future<void> stream() => c.startImageStream((image) {
@@ -300,6 +308,11 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
           'locatePeople', {'gray':gray, 'width':width, 'height':height});
         if (!active() || tipping || !upright) continue;
         if (!withinLimit()) break;
+        if (scanDirection != 0 && yaw * scanDirection < -0.18) {
+          stopPulseNow();
+          endMessage = tr('Sens opus detectat. Oprit; repoziționează telefonul.','Opposite rotation detected. Stopped; reposition the phone.');
+          break;
+        }
         int changed = 0, sampled = 0;
         final prior = previousFrame;
         if (prior != null && prior.length == gray.length && rotationSpeed < .08) {
@@ -324,6 +337,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
             if (mounted && camera == c) setState(() => recording = true);
             endMessage = tr('Filmarea a început. Apasă Stop pentru salvare.','Recording started. Press Stop to save.');
           } else {
+            await shutterSound();
             final photo = await c.takePicture();
             await savePhoto(photo.path);
             endMessage = tr('Fotografie salvată în Poze.','Photo saved to Photos.');
@@ -334,9 +348,9 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
         final degrees = (yaw * 180 / math.pi).round();
         status(tr('Căutare · $degrees° / $scanAngle°','Scanning · $degrees° / $scanAngle°'));
         // Reserve the entire burst before the deadline.
-        if (clock.elapsedMilliseconds >= nextPulseMs && scanSeconds * 1000 - (clock.elapsedMilliseconds - searchStart) >= (35 + pulseLevel / 4).ceil() + 5) {
+        if (clock.elapsedMilliseconds >= nextPulseMs && scanSeconds * 1000 - (clock.elapsedMilliseconds - searchStart) >= 1000 && upright && !tipping) {
           await const MethodChannel('glaw/portrait').invokeMethod<void>('searchPulse', {'level': pulseLevel, 'rhythm': rhythm});
-          nextPulseMs = clock.elapsedMilliseconds + (pulseLevel <= 500 ? 260 - pulseLevel ~/ 6 : (35 + pulseLevel / 4).ceil() + 12);
+          nextPulseMs = clock.elapsedMilliseconds + 1300; // bounded bursts with a settling interval
         }
         await Future<void>.delayed(const Duration(milliseconds: 45));
       }
@@ -383,17 +397,18 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
           items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200,1500,2000,2500,3000,3500,4000,4500,5000, for (int level = 5500; level <= 20000; level += 500) level])
             DropdownMenuItem(value: level, child: Text(tr('Profil vibrație · $level%','Vibration profile · $level%')))],
           onChanged: busy ? null : (level) { if (level != null) setState(() => pulseLevel = level); }),
-          DropdownButton<String>(value: rhythm, items: [for (final name in ['Continuu', 'Șoc dublu', 'Rafală', 'Bătăi de inimă', 'Șoc triplu', 'Alternant', 'Accelerat', 'Staccato']) DropdownMenuItem(value: name, child: Text(tr('Ritm · $name','Rhythm · ${rhythmLabel(name)}')))], onChanged: busy ? null : (name) { if (name != null) setState(() => rhythm = name); }),
+          DropdownButton<String>(value: rhythm, items: [for (final name in ['Continuu', 'Șoc dublu', 'Rafală', 'Bătăi de inimă', 'Șoc triplu', 'Alternant', 'Accelerat', 'Staccato', 'Undă', 'Impuls asimetric', 'Pro Max']) DropdownMenuItem(value: name, child: Text(tr('Ritm · $name','Rhythm · ${rhythmLabel(name)}')))], onChanged: busy ? null : (name) { if (name != null) setState(() => rhythm = name); }),
+          DropdownButton<int>(value: scanDirection, items: [DropdownMenuItem(value: 0, child: Text(tr('Sens liber','Any direction'))), DropdownMenuItem(value: -1, child: Text(tr('Monitorizare stânga','Monitor left'))), DropdownMenuItem(value: 1, child: Text(tr('Monitorizare dreapta','Monitor right')))], onChanged: busy || recording ? null : (value) { if (value != null) setState(() => scanDirection = value); }),
           DropdownButton<int>(value: scanAngle, items: [for (final angle in [90,180,270,360]) DropdownMenuItem(value: angle, child: Text('$angle°'))], onChanged: busy || recording ? null : (angle) { if (angle != null) setState(() => scanAngle = angle); }),
           DropdownButton<bool>(value: autoVideo, items: [DropdownMenuItem(value: false, child: Text(tr('Foto auto','Auto photo'))), DropdownMenuItem(value: true, child: Text(tr('Video auto','Auto video')))], onChanged: busy || recording ? null : (value) { if (value != null) setState(() => autoVideo = value); }),
           DropdownButton<int>(value: scanSeconds, items: [for (final seconds in [10, 15, 20, 30, 60]) DropdownMenuItem(value: seconds, child: Text(tr('Căutare · $seconds s','Scan · $seconds s')))], onChanged: busy ? null : (seconds) { if (seconds != null) setState(() => scanSeconds = seconds); }),
         ]),
         Text(tr('Calitate maximă disponibilă','Maximum available quality')),
-        Text(tr('Peste 100%: durata și ritmul impulsurilor.','Above 100%: pulse duration and rhythm.'), textAlign: TextAlign.center),
+        Text(tr('100% = amplitudine maximă iOS. Pragurile mai mari schimbă durata până la limita impulsului, nu puterea fizică. Sensul este monitorizat, nu comandat mecanic.','100% = maximum iOS amplitude. Higher presets change burst duration up to its limit, not physical power. Direction is monitored, not mechanically driven.'), textAlign: TextAlign.center),
         if (followStatus.isNotEmpty) Text(followStatus, textAlign: TextAlign.center),
         TextButton.icon(icon: Icon(following ? Icons.stop_circle : Icons.person_search),
           label: Text(following ? tr('Oprește urmărirea','Stop tracking') : (autoVideo ? tr('Persoană sau mișcare · video automat','Person or motion · auto video') : tr('Persoană sau mișcare · foto automat','Person or motion · auto photo'))),
-          onPressed: following ? () { followSession++; } : (busy || recording ? null : followPerson)),
+          onPressed: following ? () { followSession++; unawaited(const MethodChannel('glaw/portrait').invokeMethod<void>('stopSearchPulse').catchError((Object _) {})); } : (busy || recording ? null : followPerson)),
         dial('Zoom ×',zoom,minZoom,maxZoom,(v)=>zoom=v,(c,v)=>c.setZoomLevel(v)),
         dial('EV',ev,minEv,maxEv,(v)=>ev=v,(c,v) async { final actual=await c.setExposureOffset(v); if(mounted) setState(()=>ev=actual); }),
         ]))),
