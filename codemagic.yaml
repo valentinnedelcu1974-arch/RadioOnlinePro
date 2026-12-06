@@ -173,7 +173,12 @@ workflows:
       - name: Confirm build 1032 and Owner Testing
         script: |
           set -eu
-          app-store-connect builds list --app-id 6830363430 --build-version-number 1032 --platform IOS --processing-state VALID --not-expired --json > /tmp/glaw-pulse-build.json
+          for attempt in $(seq 1 12); do
+            app-store-connect builds list --app-id 6830363430 --build-version-number 1032 --platform IOS --processing-state VALID --not-expired --json > /tmp/glaw-pulse-build.json
+            if python3 -c 'import json; d=json.load(open("/tmp/glaw-pulse-build.json")); d=d.get("data",[]) if isinstance(d,dict) else d; assert len(d)==1'; then break; fi
+            echo "Waiting for Apple processing, attempt $attempt"
+            sleep 25
+          done
           BUILD_ID=$(python3 - <<'PY'
           import json
           with open("/tmp/glaw-pulse-build.json") as source:
