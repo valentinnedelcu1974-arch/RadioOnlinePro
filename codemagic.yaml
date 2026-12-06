@@ -193,6 +193,17 @@ workflows:
           print(build["id"])
           PY
           )
-          app-store-connect beta-groups add-build "$BUILD_ID" --beta-group "Glaw Photo Creator X - Owner Testing"
           app-store-connect builds beta-details "$BUILD_ID" --json
-          echo "Glaw 1032 assigned to Owner Testing."
+          app-store-connect beta-groups list --app-id 6830363430 --json > /tmp/glaw-pulse-groups.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open("/tmp/glaw-pulse-groups.json"))
+          if isinstance(d, dict): d = d.get("data", [])
+          for g in d:
+              a = g.get("attributes", g)
+              if a.get("name") == "Glaw Photo Creator X - Owner Testing":
+                  print("Owner Testing:", json.dumps({k:a.get(k) for k in ("name","isInternalGroup","hasAccessToAllBuilds")}))
+                  break
+          else:
+              raise SystemExit("Owner Testing group was not returned")
+          PY
