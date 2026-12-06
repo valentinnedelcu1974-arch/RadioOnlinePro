@@ -96,33 +96,46 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
         }
         guard let device = engine else { return }
         try device.start()
-        let duration = min(5.035, 0.035 + Double(level) * 0.00025)
-        let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
-          CHHapticEventParameter(parameterID: .hapticIntensity, value: min(1, Float(level) / 100)),
-          CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9)
-        ], relativeTime: 0, duration: duration)
+        // Use the documented amplitude limit; longer presets change rhythm, not motor power.
+        try? pulsePlayer?.stop(atTime: CHHapticTimeImmediate)
+        let intensity = max(0, min(1, Float(level) / 100))
+        let duration = min(0.9, 0.035 + Double(max(0, level)) * 0.00025)
+        let rhythm = args["rhythm"] as? String ?? "Continuu"
         let beats: [Double]
-        switch args["rhythm"] as? String {
+        switch rhythm {
         case "Șoc dublu": beats = [0, 0.38]
         case "Rafală": beats = [0, 0.2, 0.4, 0.6, 0.8]
         case "Bătăi de inimă": beats = [0, 0.22, 0.7]
         case "Șoc triplu": beats = [0, 0.18, 0.42]
         case "Alternant": beats = [0, 0.12, 0.43, 0.55, 0.85]
-        case "Accelerat": beats = [0, 0.36, 0.62, 0.80, 0.9]
+        case "Accelerat": beats = [0, 0.36, 0.62, 0.8, 0.9]
         case "Staccato": beats = [0, 0.25, 0.5, 0.75]
+        case "Undă": beats = [0, 0.25, 0.5, 0.75]
+        case "Impuls asimetric": beats = [0, 0.14, 0.62]
+        case "Pro Max": beats = [0, 0.32, 0.68]
         default: beats = []
         }
-        let intensity = min(1, Float(level) / 100)
-        var events = beats.isEmpty ? [event] : [CHHapticEvent]()
-        for beat in beats {
-          let start = beat * duration
-          events.append(CHHapticEvent(eventType: .hapticTransient, parameters: [
+        let custom = ["Undă", "Impuls asimetric", "Pro Max"].contains(rhythm)
+        let span = custom ? max(duration, 0.72) : duration
+        var events = [CHHapticEvent]()
+        if beats.isEmpty {
+          events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: [
             CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9)
+          ], relativeTime: 0, duration: duration))
+        }
+        for (index, beat) in beats.enumerated() {
+          let start = beat * span
+          let waveGain: Float = rhythm == "Undă" ? [0.65, 0.85, 1, 0.75][index] : 1
+          events.append(CHHapticEvent(eventType: .hapticTransient, parameters: [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity * waveGain),
             CHHapticEventParameter(parameterID: .hapticSharpness, value: 1)
           ], relativeTime: start))
+          let hold = custom ? (rhythm == "Impuls asimetric" && index == 0 ? 0.20 : 0.12) : min(0.16, span * 0.14)
           events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: [
-            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity)
-          ], relativeTime: start, duration: min(0.25, duration * 0.14)))
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity * waveGain),
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.85)
+          ], relativeTime: start, duration: min(hold, 0.95 - start)))
         }
         let pattern = try CHHapticPattern(events: events, parameters: [])
         pulsePlayer = try device.makePlayer(with: pattern)
