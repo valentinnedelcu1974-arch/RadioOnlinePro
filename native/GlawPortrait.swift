@@ -14,6 +14,46 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
   private var transactionTask: Task<Void, Never>?
   private var engine: CHHapticEngine?
   private var pulsePlayer: CHHapticPatternPlayer?
+  private var cuePlayer: AVAudioPlayer?
+  private var cues = [String: Data]()
+  private func playCue(_ name: String) {
+    if cues[name] == nil {
+      let duration: Double = name == "zoom" ? 0.13 : (name == "jet" || name == "electric" ? 0.55 : 0.32)
+      let rate = 22050
+      let count = Int(duration * Double(rate))
+      var wav = Data()
+      func ascii(_ value: String) { wav.append(contentsOf: value.utf8) }
+      func u16(_ value: UInt16) { var v = value.littleEndian; withUnsafeBytes(of: &v) { wav.append(contentsOf: $0) } }
+      func u32(_ value: UInt32) { var v = value.littleEndian; withUnsafeBytes(of: &v) { wav.append(contentsOf: $0) } }
+      ascii("RIFF"); u32(UInt32(36 + count * 2)); ascii("WAVEfmt "); u32(16); u16(1); u16(1); u32(UInt32(rate)); u32(UInt32(rate * 2)); u16(2); u16(16); ascii("data"); u32(UInt32(count * 2))
+      var seed: UInt32 = 12345
+      for i in 0..<count {
+        let t = Double(i) / Double(rate)
+        seed = seed &* 1664525 &+ 1013904223
+        let noise = Double(seed >> 16) / 32768 - 1
+        let fade = min(1, t / 0.008) * min(1, (duration - t) / 0.025)
+        let value: Double
+        switch name {
+        case "jet", "electric":
+          let phase = 2 * Double.pi * (110 * t + 450 * t * t)
+          value = (sin(phase) * 0.4 + sin(phase * 2.03) * 0.17 + noise * (name == "jet" ? 0.24 : 0.035)) * fade
+        case "zoom": value = (sin(2 * Double.pi * 430 * t) * 0.28 + noise * 0.25) * exp(-4 * t) * fade
+        case "flash": value = (noise * 0.65 + sin(2 * Double.pi * (1400 * t + 900 * t * t)) * 0.13) * exp(-16 * t) * fade
+        default:
+          let second = max(0, t - 0.095)
+          let envelope = exp(-48 * t) + (t >= 0.095 ? 0.7 * exp(-48 * second) : 0)
+          value = (noise * 0.65 + sin(2 * Double.pi * 210 * t) * 0.25) * envelope * fade
+        }
+        u16(UInt16(bitPattern: Int16(max(-1, min(1, value)) * 15000)))
+      }
+      cues[name] = wav
+    }
+    guard let data = cues[name] else { return }
+    cuePlayer?.stop()
+    cuePlayer = try? AVAudioPlayer(data: data)
+    cuePlayer?.volume = 0.65
+    cuePlayer?.play()
+  }
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "glaw/portrait", binaryMessenger: registrar.messenger())
@@ -73,11 +113,17 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
       return
     }
     if call.method == "cameraClick" {
-      AudioServicesPlaySystemSound(1108)
+      let name = call.arguments as? String ?? "system"
+      if name == "system" { AudioServicesPlaySystemSound(1108) } else { playCue(name) }
       result(nil)
       return
     }
+    if call.method == "cameraCue" {
+      if let name = call.arguments as? String, ["zoom", "jet", "electric"].contains(name) { playCue(name) }
+      result(nil); return
+    }
     if call.method == "stopSearchPulse" {
+      cuePlayer?.stop()
       try? pulsePlayer?.stop(atTime: CHHapticTimeImmediate)
       result(nil)
       return
@@ -113,9 +159,14 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
         case "Undă": beats = [0, 0.25, 0.5, 0.75]
         case "Impuls asimetric": beats = [0, 0.14, 0.62]
         case "Pro Max": beats = [0, 0.32, 0.68]
+        case "Titan": beats = [0, 0.33, 0.66]
+        case "Turbo": beats = [0, 0.16, 0.32, 0.48, 0.64, 0.8]
+        case "Rezonanță": beats = [0, 0.10, 0.40, 0.50, 0.80]
+        case "Dublu val": beats = [0, 0.18, 0.55, 0.73]
+        case "Impact progresiv": beats = [0, 0.28, 0.56, 0.84]
         default: beats = []
         }
-        let custom = ["Undă", "Impuls asimetric", "Pro Max"].contains(rhythm)
+        let custom = ["Undă", "Impuls asimetric", "Pro Max", "Titan", "Turbo", "Rezonanță", "Dublu val", "Impact progresiv"].contains(rhythm)
         let span = custom ? max(duration, 0.72) : duration
         var events = [CHHapticEvent]()
         if beats.isEmpty {
