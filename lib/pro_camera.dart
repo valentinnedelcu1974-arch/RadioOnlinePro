@@ -18,6 +18,12 @@ class ProCamera extends StatefulWidget {
 
 class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   bool english = true;
+  String shutterProfile = 'retro', motorProfile = 'electric';
+  bool zoomAudio = true;
+  Future<void> cue(String name) async {
+    if (!sound || recording) return;
+    try { await const MethodChannel('glaw/portrait').invokeMethod<void>('cameraCue',name); } catch (_) {}
+  }
   bool review = true, album = false, tactile = true, levelOverlay = false, remember = false;
   int gridCount = 3, liveLook = 0;
   Color cameraAccent = const Color(0xFF1749BC);
@@ -37,6 +43,9 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
+      shutterProfile = p.getString('glaw.shutterProfile') ?? 'retro';
+      motorProfile = p.getString('glaw.motorProfile') ?? 'electric';
+      zoomAudio = p.getBool('glaw.zoomAudio') ?? true;
       remember = p.getBool('glaw.remember') ?? false;
       if (remember) {
         review = p.getBool('glaw.review') ?? true;
@@ -53,6 +62,9 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   }
   Future<void> savePreferences() async {
     final p = await SharedPreferences.getInstance();
+    await p.setString('glaw.shutterProfile',shutterProfile);
+    await p.setString('glaw.motorProfile',motorProfile);
+    await p.setBool('glaw.zoomAudio',zoomAudio);
     await p.setBool('glaw.remember',remember);
     await p.setBool('glaw.review',review);
     await p.setBool('glaw.album',album);
@@ -97,6 +109,9 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
         ]),
         section(tr('Comenzi','Controls'),[
           toggle(tr('Sunete','Sounds'),sound,(v)=>sound=v),
+          ListTile(title:Text(tr('Sunet declanșator','Shutter sound')),trailing:DropdownButton<String>(value:shutterProfile,items:[for(final s in ['retro','flash','system']) DropdownMenuItem(value:s,child:Text(s=='retro'?'Vintage 1980':s=='flash'?'Flashbulb 1900':'System'))],onChanged:(v){if(v!=null)change(()=>shutterProfile=v);})),
+          ListTile(title:Text(tr('Sunet rotație','Rotation sound')),trailing:DropdownButton<String>(value:motorProfile,items:[for(final s in ['electric','jet','off']) DropdownMenuItem(value:s,child:Text(s=='electric'?'Electric Sport':s=='jet'?'Jet turbine':tr('Oprit','Off')))],onChanged:(v){if(v!=null)change(()=>motorProfile=v);})),
+          toggle(tr('Sunet obiectiv zoom','Lens zoom sound'),zoomAudio,(v)=>zoomAudio=v),
           toggle(tr('Feedback tactil','Haptic feedback'),tactile,(v)=>tactile=v),
           toggle(tr('Grilă','Grid'),grid,(v)=>grid=v),
           ListTile(title:Text(tr('Tip grilă','Grid type')),trailing:DropdownButton<int>(value:gridCount,items:[for(final n in [2,3,4]) DropdownMenuItem(value:n,child:Text('$n × $n'))],onChanged:(v){if(v!=null)change(()=>gridCount=v);})),
@@ -117,9 +132,9 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
   }
   bool? nightOverride;
   bool toolsOpen = false, grid = true, sound = true;
-  Future<void> shutterSound() async { if (sound) await const MethodChannel('glaw/portrait').invokeMethod<void>('cameraClick'); }
+  Future<void> shutterSound() async { if (sound) await const MethodChannel('glaw/portrait').invokeMethod<void>('cameraClick',shutterProfile); }
   String tr(String ro, String en) => english ? en : ro;
-  String rhythmLabel(String value) => english ? (const {'Continuu':'Continuous','Șoc dublu':'Double impact','Rafală':'Burst','Bătăi de inimă':'Heartbeat','Șoc triplu':'Triple impact','Alternant':'Alternating','Accelerat':'Accelerating','Staccato':'Staccato','Undă':'Wave','Impuls asimetric':'Asymmetric pulse','Pro Max':'Pro Max pulse'}[value] ?? value) : value;
+  String rhythmLabel(String value) => english ? (const {'Continuu':'Continuous','Șoc dublu':'Double impact','Rafală':'Burst','Bătăi de inimă':'Heartbeat','Șoc triplu':'Triple impact','Alternant':'Alternating','Accelerat':'Accelerating','Staccato':'Staccato','Undă':'Wave','Impuls asimetric':'Asymmetric pulse','Pro Max':'Pro Max pulse','Titan':'Titan','Turbo':'Turbo','Rezonanță':'Resonance','Dublu val':'Double wave','Impact progresiv':'Progressive impact'}[value] ?? value) : value;
   CameraController? camera;
   double zoom = 1, minZoom = 1, maxZoom = 1, ev = 0, minEv = 0, maxEv = 0;
   bool busy = false, recording = false;
@@ -350,6 +365,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
         // Reserve the entire burst before the deadline.
         if (clock.elapsedMilliseconds >= nextPulseMs && scanSeconds * 1000 - (clock.elapsedMilliseconds - searchStart) >= 1000 && upright && !tipping) {
           await const MethodChannel('glaw/portrait').invokeMethod<void>('searchPulse', {'level': pulseLevel, 'rhythm': rhythm});
+          if (rotationSpeed > .08 && motorProfile != 'off') unawaited(cue(motorProfile));
           nextPulseMs = clock.elapsedMilliseconds + 1300; // bounded bursts with a settling interval
         }
         await Future<void>.delayed(const Duration(milliseconds: 45));
@@ -373,7 +389,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
     return Row(children: [SizedBox(width: 92,child: Text('$label ${value.toStringAsFixed(2)}')), Expanded(child: Slider(
       value: value.clamp(min,max).toDouble(), min: min, max: max, divisions: 100,
       onChanged: busy ? null : (v) { if (tactile) HapticFeedback.selectionClick(); setState(() => preview(v)); },
-      onChangeEnd: (v) => perform((c) => apply(c,v)),
+      onChangeEnd: (v) { if (label.startsWith('Zoom') && zoomAudio) unawaited(cue('zoom')); perform((c) => apply(c,v)); },
     ))]);
   }
 
@@ -397,7 +413,7 @@ class _ProCameraState extends State<ProCamera> with WidgetsBindingObserver {
           items: [for (final level in [50,100,150,200,250,300,400,500,700,800,900,1000,1200,1500,2000,2500,3000,3500,4000,4500,5000, for (int level = 5500; level <= 20000; level += 500) level])
             DropdownMenuItem(value: level, child: Text(tr('Profil vibrație · $level%','Vibration profile · $level%')))],
           onChanged: busy ? null : (level) { if (level != null) setState(() => pulseLevel = level); }),
-          DropdownButton<String>(value: rhythm, items: [for (final name in ['Continuu', 'Șoc dublu', 'Rafală', 'Bătăi de inimă', 'Șoc triplu', 'Alternant', 'Accelerat', 'Staccato', 'Undă', 'Impuls asimetric', 'Pro Max']) DropdownMenuItem(value: name, child: Text(tr('Ritm · $name','Rhythm · ${rhythmLabel(name)}')))], onChanged: busy ? null : (name) { if (name != null) setState(() => rhythm = name); }),
+          DropdownButton<String>(value: rhythm, items: [for (final name in ['Continuu', 'Șoc dublu', 'Rafală', 'Bătăi de inimă', 'Șoc triplu', 'Alternant', 'Accelerat', 'Staccato', 'Undă', 'Impuls asimetric', 'Pro Max', 'Titan', 'Turbo', 'Rezonanță', 'Dublu val', 'Impact progresiv']) DropdownMenuItem(value: name, child: Text(tr('Ritm · $name','Rhythm · ${rhythmLabel(name)}')))], onChanged: busy ? null : (name) { if (name != null) setState(() => rhythm = name); }),
           DropdownButton<int>(value: scanDirection, items: [DropdownMenuItem(value: 0, child: Text(tr('Sens liber','Any direction'))), DropdownMenuItem(value: -1, child: Text(tr('Monitorizare stânga','Monitor left'))), DropdownMenuItem(value: 1, child: Text(tr('Monitorizare dreapta','Monitor right')))], onChanged: busy || recording ? null : (value) { if (value != null) setState(() => scanDirection = value); }),
           DropdownButton<int>(value: scanAngle, items: [for (final angle in [90,180,270,360]) DropdownMenuItem(value: angle, child: Text('$angle°'))], onChanged: busy || recording ? null : (angle) { if (angle != null) setState(() => scanAngle = angle); }),
           DropdownButton<bool>(value: autoVideo, items: [DropdownMenuItem(value: false, child: Text(tr('Foto auto','Auto photo'))), DropdownMenuItem(value: true, child: Text(tr('Video auto','Auto video')))], onChanged: busy || recording ? null : (value) { if (value != null) setState(() => autoVideo = value); }),
