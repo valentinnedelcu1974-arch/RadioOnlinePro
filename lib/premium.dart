@@ -18,7 +18,7 @@ class PremiumGate extends StatefulWidget {
 }
 
 class _PremiumGateState extends State<PremiumGate> with WidgetsBindingObserver {
-  bool checking = true, subscribed = false, busy = false;
+  bool refreshing = false, subscribed = false, busy = false;
   String? message;
   Map<String, String> prices = {};
   Timer? timer;
@@ -37,36 +37,58 @@ class _PremiumGateState extends State<PremiumGate> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) refresh();
   }
   Future<void> refresh() async {
-    if (busy) return;
+    if (busy || refreshing) return;
     if (screenshotMode) {
-      if (mounted) setState(() {
-        checking = false;
-        subscribed = false;
+      setState(() {
         prices = {monthlyId: '5,99 lei', annualId: '59,99 lei'};
       });
       return;
     }
+
+    setState(() => refreshing = true);
     try {
-      final status = await _store.invokeMethod<bool>('premiumStatus') ?? false;
-      if (mounted) setState(() { subscribed = status; checking = false; });
-    } catch (_) {
-      if (mounted) setState(() { checking = false; subscribed = false; });
-    }
-    if (subscribed) return;
-    try {
-      final output = await _store.invokeMethod<List<dynamic>>('premiumProducts') ?? [];
-      final found = <String,String>{};
-      for (final item in output) {
-        final map = Map<String,dynamic>.from(item as Map);
-        final id = map['id'];
-        final price = map['price'];
-        if ((id == monthlyId || id == annualId) && price is String) found[id as String] = price;
+      try {
+        final active = await _store.invokeMethod<bool>('premiumStatus');
+        if (!mounted) return;
+        setState(() => subscribed = active ?? false);
+      } on PlatformException catch (error) {
+        debugPrint('Glaw StoreKit entitlement error: ${error.code}');
+      } on MissingPluginException {
+        debugPrint('Glaw StoreKit channel unavailable');
+      }
+      if (!mounted || subscribed) return;
+
+      final found = <String, String>{};
+      for (final delay in [Duration.zero, const Duration(seconds: 1), const Duration(seconds: 3)]) {
+        if (delay != Duration.zero) await Future<void>.delayed(delay);
+        if (!mounted) return;
+        try {
+          final products = await _store.invokeListMethod<Map<Object?, Object?>>('premiumProducts');
+          for (final product in products ?? const <Map<Object?, Object?>>[]) {
+            final id = product['id'];
+            final price = product['price'];
+            if (id is String && (id == monthlyId || id == annualId) && price is String) {
+              found[id] = price;
+            }
+          }
+        } on PlatformException catch (error) {
+          debugPrint('Glaw StoreKit catalog error: ${error.code}');
+        } on MissingPluginException {
+          debugPrint('Glaw StoreKit channel unavailable');
+          break;
+        }
+        if (!mounted) return;
+        if (found.isNotEmpty) setState(() => prices = {...found});
+        if (found.length == 2) break;
       }
       if (mounted) setState(() => prices = found);
-    } catch (_) {}
+      if (found.length < 2) debugPrint('Glaw StoreKit catalog returned ${found.length}/2 plans');
+    } finally {
+      if (mounted) setState(() => refreshing = false);
+    }
   }
   Future<void> storeAction(String method, [String? id]) async {
-    if (busy) return;
+    if (busy || refreshing) return;
     setState(() { busy = true; message = null; });
     try {
       final active = await _store.invokeMethod<bool>(method, id) ?? false;
@@ -93,15 +115,15 @@ class _PremiumGateState extends State<PremiumGate> with WidgetsBindingObserver {
           const SizedBox(height: 12),
           Text(tr('Professional photo and video tools, creative styles and local editing.', 'Instrumente foto și video profesionale, stiluri creative și editare locală.'), textAlign: TextAlign.center),
           const SizedBox(height: 24),
-          if (checking) const Center(child: CircularProgressIndicator()),
+          if (refreshing && prices.isEmpty) const Center(child: CircularProgressIndicator()),
           for (final id in [monthlyId, annualId])
             if (prices.containsKey(id)) Padding(padding: const EdgeInsets.only(bottom: 12), child: FilledButton(
-              onPressed: busy ? null : () => storeAction('premiumBuy', id),
+              onPressed: busy || refreshing ? null : () => storeAction('premiumBuy', id),
               child: Text('${prices[id]} / ${id == monthlyId ? tr('month','lună') : tr('year','an')}'))),
-          if (!checking && prices.isEmpty) Text(tr('Plans are temporarily unavailable.', 'Abonamentele sunt momentan indisponibile.')),
+          if (!refreshing && prices.length < 2) Text(tr('Apple did not load all subscription plans. Tap Try again to reload them.', 'Apple nu a încărcat toate abonamentele. Apasă Încearcă din nou pentru a le reîncărca.')),
           if (message != null) Text(message!, textAlign: TextAlign.center),
-          TextButton(onPressed: busy ? null : () => storeAction('premiumRestore'), child: Text(tr('Restore purchases','Restaurează achizițiile'))),
-          TextButton(onPressed: busy ? null : refresh, child: Text(tr('Check again','Verifică din nou'))),
+          TextButton(onPressed: busy || refreshing ? null : () => storeAction('premiumRestore'), child: Text(tr('Restore purchases','Restaurează achizițiile'))),
+          TextButton(onPressed: busy || refreshing ? null : refresh, child: Text(tr('Try again','Încearcă din nou'))),
           TextButton(onPressed: busy ? null : redeem, child: Text(tr('Redeem Apple offer code','Valorifică un cod Apple'))),
           Text(tr('Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel in your Apple Account settings.', 'Abonamentele se reînnoiesc automat dacă nu sunt anulate cu cel puțin 24 de ore înainte de terminarea perioadei. Gestionează sau anulează din setările contului Apple.')),
           Wrap(alignment: WrapAlignment.center, children: [
