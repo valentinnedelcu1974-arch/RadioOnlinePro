@@ -1,0 +1,33 @@
+version: 2.1
+
+jobs:
+  glaw-ios-unsigned:
+    macos:
+      xcode: "26.2.0"
+    resource_class: m4pro.medium
+    steps:
+      - checkout
+      - run:
+          name: Validate and compile the Glaw Premium build
+          command: |
+            set -euo pipefail
+            git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$HOME/glaw-flutter"
+            export PATH="$HOME/glaw-flutter/bin:$PATH"
+            flutter config --no-analytics
+            flutter --version
+            flutter create --empty --platforms=ios --project-name glowup --org com.radioonlinepro --no-pub .
+            python3 scripts/configure_ios.py
+            flutter pub get
+            dart run flutter_launcher_icons
+            flutter analyze --no-fatal-infos
+            flutter test
+            python3 test/test_ios_configuration.py
+            flutter build ios --release --no-codesign --build-name=1.0 --dart-define=GLAW_PREMIUM=true
+
+workflows:
+  glaw-review-validation:
+    jobs:
+      - glaw-ios-unsigned:
+          filters:
+            branches:
+              only: glaw-storekit-review-fix
