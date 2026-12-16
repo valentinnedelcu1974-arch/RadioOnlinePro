@@ -11,6 +11,7 @@ import CoreVideo
 // Local-only Vision processing. Results and face landmarks are never uploaded or persisted.
 final class GlawPortraitPlugin: NSObject, FlutterPlugin {
   private let premiumIDs: Set<String> = ["com.radioonlinepro.player.glow43.pro.monthly", "com.radioonlinepro.player.glow43.pro.annual"]
+  @MainActor private var catalog: [String: Product] = [:]
   private var transactionTask: Task<Void, Never>?
   private var engine: CHHapticEngine?
   private var pulsePlayer: CHHapticPatternPlayer?
@@ -79,14 +80,15 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
         do {
           if call.method == "premiumProducts" {
             let products = try await Product.products(for: premiumIDs)
+            for product in products { catalog[product.id] = product }
             result(products.map { ["id": $0.id, "price": $0.displayPrice] })
             return
           }
           if call.method == "premiumRestore" { try await AppStore.sync() }
           if call.method == "premiumBuy" {
-            guard let id = call.arguments as? String, premiumIDs.contains(id),
-              let product = try await Product.products(for: [id]).first else {
-              result(FlutterError(code: "PRODUCT", message: "Product unavailable", details: nil)); return
+            guard let id = call.arguments as? String, let product = catalog[id] else {
+              result(FlutterError(code: "PRODUCT", message: "Product unavailable", details: nil))
+              return
             }
             switch try await product.purchase() {
             case .success(let verification):
@@ -107,6 +109,8 @@ final class GlawPortraitPlugin: NSObject, FlutterPlugin {
           }
           result(active)
         } catch {
+          let failure = error as NSError
+          NSLog("Glaw StoreKit %@ failed (%@ %ld)", call.method, failure.domain, failure.code)
           result(FlutterError(code: "STOREKIT", message: "Store temporarily unavailable", details: nil))
         }
       }
