@@ -1,3 +1,6 @@
+import AudioToolbox
+import CoreHaptics
+import AVFoundation
 import Flutter
 import UIKit
 import Vision
@@ -6,11 +9,106 @@ import CoreVideo
 
 // Local-only Vision processing. Results and face landmarks are never uploaded or persisted.
 final class GlawPortraitPlugin: NSObject, FlutterPlugin {
+  private var engine: CHHapticEngine?
+  private var pulsePlayer: CHHapticPatternPlayer?
+
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "glaw/portrait", binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(GlawPortraitPlugin(), channel: channel)
   }
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "cameraClick" {
+      AudioServicesPlaySystemSound(1108)
+      result(nil)
+      return
+    }
+    if call.method == "stopSearchPulse" {
+      try? pulsePlayer?.stop(atTime: CHHapticTimeImmediate)
+      result(nil)
+      return
+    }
+    if call.method == "searchPulse", let args = call.arguments as? [String: Any], let level = args["level"] as? Int {
+      do {
+        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else {
+          result(FlutterError(code: "HAPTICS", message: "Vibrațiile nu sunt disponibile.", details: nil)); return
+        }
+        if engine == nil {
+          try AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(true)
+          let device = try CHHapticEngine()
+          device.playsHapticsOnly = true
+          device.isAutoShutdownEnabled = true
+          engine = device
+        }
+        guard let device = engine else { return }
+        try device.start()
+        let duration = min(5.035, 0.035 + Double(level) * 0.00025)
+        let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
+          CHHapticEventParameter(parameterID: .hapticIntensity, value: min(1, Float(level) / 100)),
+          CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9)
+        ], relativeTime: 0, duration: duration)
+        let beats: [Double]
+        switch args["rhythm"] as? String {
+        case "Șoc dublu": beats = [0, 0.38]
+        case "Rafală": beats = [0, 0.2, 0.4, 0.6, 0.8]
+        case "Bătăi de inimă": beats = [0, 0.22, 0.7]
+        case "Șoc triplu": beats = [0, 0.18, 0.42]
+        case "Alternant": beats = [0, 0.12, 0.43, 0.55, 0.85]
+        case "Accelerat": beats = [0, 0.36, 0.62, 0.80, 0.9]
+        case "Staccato": beats = [0, 0.25, 0.5, 0.75]
+        default: beats = []
+        }
+        let intensity = min(1, Float(level) / 100)
+        var events = beats.isEmpty ? [event] : [CHHapticEvent]()
+        for beat in beats {
+          let start = beat * duration
+          events.append(CHHapticEvent(eventType: .hapticTransient, parameters: [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: 1)
+          ], relativeTime: start))
+          events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity)
+          ], relativeTime: start, duration: min(0.25, duration * 0.14)))
+        }
+        let pattern = try CHHapticPattern(events: events, parameters: [])
+        pulsePlayer = try device.makePlayer(with: pattern)
+        try pulsePlayer?.start(atTime: CHHapticTimeImmediate)
+        result(nil)
+      } catch {
+        engine = nil
+        result(FlutterError(code: "HAPTICS", message: error.localizedDescription, details: nil))
+      }
+      return
+    }
+    if call.method == "locatePeople" {
+      guard let args = call.arguments as? [String: Any],
+            let pixels = args["gray"] as? FlutterStandardTypedData,
+            let width = args["width"] as? Int, let height = args["height"] as? Int,
+            width > 0, height > 0, width <= 384, height <= 384,
+            pixels.data.count == width * height else {
+        result(FlutterError(code: "FRAME", message: "Invalid tracking frame", details: nil)); return
+      }
+      DispatchQueue.global(qos: .userInitiated).async {
+        do {
+          guard let provider = CGDataProvider(data: pixels.data as CFData),
+                let image = CGImage(width: width, height: height, bitsPerComponent: 8,
+                  bitsPerPixel: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+          else { throw NSError(domain: "GlawTracking", code: 1) }
+          let detection = VNDetectHumanRectanglesRequest()
+          detection.upperBodyOnly = false
+          try VNImageRequestHandler(cgImage: image, orientation: width > height ? .right : .up).perform([detection])
+          let boxes = (detection.results ?? []).filter { $0.confidence >= 0.55 }.map { item -> [Double] in
+            let b = item.boundingBox
+            return [Double(b.midX), Double(1-b.midY), Double(b.width * b.height)]
+          }
+          DispatchQueue.main.async { result(boxes) }
+        } catch {
+          DispatchQueue.main.async { result(FlutterError(code: "TRACKING", message: "Person detection failed", details: nil)) }
+        }
+      }
+      return
+    }
     guard call.method == "analyze", let args = call.arguments as? [String: Any],
           let path = args["path"] as? String else { result(FlutterMethodNotImplemented); return }
     DispatchQueue.global(qos: .userInitiated).async {
