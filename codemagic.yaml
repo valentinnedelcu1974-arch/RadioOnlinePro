@@ -33,7 +33,7 @@ workflows:
       app_store_connect: Mercury Power Twin Cloud
     environment:
       flutter: stable
-      xcode: latest
+      xcode: "26.6"
       cocoapods: default
       ios_signing:
         provisioning_profiles:
