@@ -29,7 +29,7 @@ class _PaywallState extends State<_Paywall> {
       if (!mounted) return;
       if (info.entitlements.active.containsKey('pro')) { Navigator.pop(context); return; }
       setState(() => message=tr('Your purchase is processing. Please restore shortly.', 'Achiziția se procesează. Încearcă restaurarea în câteva momente.'));
-    } catch (_) { if(mounted) setState(() => message=tr('Purchase was not completed.', 'Achiziția nu a fost finalizată.')); }
+    } catch (error) { if(mounted) setState(() => message=tr('Purchase failed: $error', 'Achiziția a eșuat: $error')); }
     finally { if(mounted) setState(() => busy=false); }
   }
   Future<void> restore() async {
@@ -51,10 +51,10 @@ class _PaywallState extends State<_Paywall> {
       const SizedBox(height:16),
       if(widget.offering?.availablePackages.isEmpty ?? true)
         Text(tr('Purchases are temporarily unavailable.', 'Achizițiile nu sunt disponibile momentan.')),
-      for(final p in (widget.offering?.availablePackages ?? <Package>[]).where((p) => p.packageType == PackageType.monthly))
+      for(final p in (widget.offering?.availablePackages ?? <Package>[]).where((p) => p.packageType == PackageType.monthly || p.packageType == PackageType.annual))
         Padding(padding:const EdgeInsets.only(bottom:8), child:SizedBox(width:double.infinity, child:FilledButton(
           onPressed:busy?null:()=>buy(p),
-          child:Text('${p.storeProduct.title} — ${p.storeProduct.priceString} / ${tr('month', 'lună')}')))),
+          child:Text('${p.storeProduct.title} — ${p.storeProduct.priceString} / ${p.packageType == PackageType.annual ? tr('year', 'an') : tr('month', 'lună')}')))),
       if(message!=null) Padding(padding:const EdgeInsets.all(8),child:Text(message!)),
       TextButton(onPressed:busy?null:restore,child:Text(tr('Restore purchases','Restaurează achizițiile'))),
       Text(tr('Payment is charged to your Apple Account. Renews automatically unless cancelled at least 24 hours before the period ends. Manage or cancel in App Store subscriptions. Unused monthly generations do not roll over.',
