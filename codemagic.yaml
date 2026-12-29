@@ -57,7 +57,7 @@ workflows:
           xcode-project use-profiles
           LATEST=$(app-store-connect get-latest-testflight-build-number 6830363430)
           [[ "$LATEST" =~ ^[0-9]+$ ]]
-          flutter build ipa --release --build-name=1.0 --build-number=$((LATEST + 1)) --export-options-plist=/Users/builder/export_options.plist
+          flutter build ipa --release --build-name=1.0 --build-number=$((LATEST + 1)) --dart-define=REVENUECAT_PUBLIC_KEY=appl_jbbExVBgBYnPLMdVPePHphooRcU --export-options-plist=/Users/builder/export_options.plist
     artifacts:
       - build/ios/ipa/*.ipa
     publishing:
